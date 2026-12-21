@@ -229,8 +229,10 @@ async function verifyPassword(
 
     const algorithm = parts[0];
     const hashName = parts[1];
+
     const iterations =
       Number(parts[2]);
+
     const saltHex = parts[3];
     const expectedHash = parts[4];
 
@@ -1045,8 +1047,19 @@ async function getTodayTaskCount(
       SELECT COUNT(*) AS count
       FROM task_submissions
       WHERE user_id = ?
-        AND created_at >= datetime('now', '+6 hours', 'start of day', '-6 hours')
-        AND created_at < datetime('now', '+6 hours', 'start of day', '+1 day', '-6 hours')
+        AND created_at >= datetime(
+          'now',
+          '+6 hours',
+          'start of day',
+          '-6 hours'
+        )
+        AND created_at < datetime(
+          'now',
+          '+6 hours',
+          'start of day',
+          '+1 day',
+          '-6 hours'
+        )
         AND status IN ('pending', 'approved')
     `)
       .bind(userId)
@@ -1142,8 +1155,19 @@ async function getTaskSubmissionToday(
     FROM task_submissions
     WHERE user_id = ?
       AND task_id = ?
-      AND created_at >= datetime('now', '+6 hours', 'start of day', '-6 hours')
-      AND created_at < datetime('now', '+6 hours', 'start of day', '+1 day', '-6 hours')
+      AND created_at >= datetime(
+        'now',
+        '+6 hours',
+        'start of day',
+        '-6 hours'
+      )
+      AND created_at < datetime(
+        'now',
+        '+6 hours',
+        'start of day',
+        '+1 day',
+        '-6 hours'
+      )
       AND status IN ('pending', 'approved')
     ORDER BY created_at DESC
     LIMIT 1
@@ -1159,6 +1183,9 @@ async function getTaskSubmissionToday(
 async function getAvailableTasks(
   env
 ) {
+
+  const currentTime =
+    nowISO();
 
   const result =
     await env.DB.prepare(`
@@ -1190,8 +1217,8 @@ async function getAvailableTasks(
       ORDER BY created_at DESC
     `)
       .bind(
-        nowISO(),
-        nowISO()
+        currentTime,
+        currentTime
       )
       .all();
 
@@ -1259,7 +1286,8 @@ async function listTasks(
       0,
       Number(
         membership.task_limit
-      ) - todayCount
+      ) -
+      todayCount
     );
 
   const output = [];
@@ -1279,27 +1307,35 @@ async function listTasks(
       description: task.description,
       task_type: task.task_type,
       target_url: task.target_url,
-      reward: Number(
-        membership.task_reward
-      ),
+
+      reward:
+        Number(
+          membership.task_reward
+        ),
+
       task_reward:
         Number(
           membership.task_reward
         ),
+
       task_base_reward:
         Number(
           task.reward || 0
         ),
+
       daily_limit:
         Number(
           task.daily_limit || 0
         ),
+
       proof_required:
         Number(
           task.proof_required || 0
         ),
+
       already_submitted_today:
         Boolean(submission),
+
       submission:
         submission || null
     });
@@ -1307,24 +1343,41 @@ async function listTasks(
 
   return json({
     success: true,
+
     membership: {
       id: membership.id,
-      plan_name: membership.plan_name,
+
+      plan_name:
+        membership.plan_name,
+
       task_limit:
-        Number(membership.task_limit),
+        Number(
+          membership.task_limit
+        ),
+
       task_reward:
-        Number(membership.task_reward),
+        Number(
+          membership.task_reward
+        ),
+
       expires_at:
         membership.expires_at
     },
+
     daily: {
       completed:
         todayCount,
+
       limit:
-        Number(membership.task_limit),
+        Number(
+          membership.task_limit
+        ),
+
       remaining
     },
-    tasks: output
+
+    tasks:
+      output
   });
 }
 
@@ -1423,41 +1476,60 @@ async function singleTask(
 
     task: {
       id: task.id,
-      title: task.title,
-      description: task.description,
-      task_type: task.task_type,
-      target_url: task.target_url,
+
+      title:
+        task.title,
+
+      description:
+        task.description,
+
+      task_type:
+        task.task_type,
+
+      target_url:
+        task.target_url,
+
       reward:
         Number(
           membership.task_reward
         ),
+
       task_base_reward:
         Number(
           task.reward || 0
         ),
+
       daily_limit:
         Number(
           task.daily_limit || 0
         ),
+
       proof_required:
         Number(
           task.proof_required || 0
         ),
-      start_at: task.start_at,
-      end_at: task.end_at
+
+      start_at:
+        task.start_at,
+
+      end_at:
+        task.end_at
     },
 
     membership: {
       plan_name:
         membership.plan_name,
+
       task_limit:
         Number(
           membership.task_limit
         ),
+
       task_reward:
         Number(
           membership.task_reward
         ),
+
       expires_at:
         membership.expires_at
     },
@@ -1465,16 +1537,19 @@ async function singleTask(
     daily: {
       completed:
         todayCount,
+
       limit:
         Number(
           membership.task_limit
         ),
+
       remaining:
         Math.max(
           0,
           Number(
             membership.task_limit
-          ) - todayCount
+          ) -
+          todayCount
         )
     },
 
@@ -1573,23 +1648,87 @@ async function submitTask(
 
   if (
     todayCount >=
-    Number(membership.task_limit)
+    Number(
+      membership.task_limit
+    )
   ) {
 
     return json(
       {
         success: false,
+
         error:
           "You have reached your daily task limit.",
+
         daily_limit:
           Number(
             membership.task_limit
           ),
+
         completed:
           todayCount
       },
       400
     );
+  }
+
+
+  /* =======================================================
+     TASK DAILY LIMIT
+  ======================================================= */
+
+  if (
+    Number(task.daily_limit || 0) > 0
+  ) {
+
+    const taskDailyCount =
+      await env.DB.prepare(`
+        SELECT COUNT(*) AS count
+        FROM task_submissions
+        WHERE user_id = ?
+          AND task_id = ?
+          AND created_at >= datetime(
+            'now',
+            '+6 hours',
+            'start of day',
+            '-6 hours'
+          )
+          AND created_at < datetime(
+            'now',
+            '+6 hours',
+            'start of day',
+            '+1 day',
+            '-6 hours'
+          )
+          AND status IN ('pending', 'approved')
+      `)
+        .bind(
+          user.id,
+          task.id
+        )
+        .first();
+
+    const taskCount =
+      Number(
+        taskDailyCount?.count || 0
+      );
+
+    if (
+      taskCount >=
+      Number(
+        task.daily_limit
+      )
+    ) {
+
+      return json(
+        {
+          success: false,
+          error:
+            "You have reached the daily limit for this task."
+        },
+        400
+      );
+    }
   }
 
 
@@ -1611,6 +1750,7 @@ async function submitTask(
         success: false,
         error:
           "You have already submitted this task today.",
+
         submission:
           existingSubmission
       },
@@ -1729,7 +1869,17 @@ async function submitTask(
         reviewed_at,
         created_at
       )
-      VALUES (?, ?, ?, ?, 'pending', ?, NULL, NULL, ?)
+      VALUES (
+        ?,
+        ?,
+        ?,
+        ?,
+        'pending',
+        ?,
+        NULL,
+        NULL,
+        ?
+      )
     `)
       .bind(
         submissionId,
@@ -1757,14 +1907,24 @@ async function submitTask(
 
   return json({
     success: true,
+
     message:
       "Task submitted successfully. Your submission is pending review.",
+
     submission: {
-      id: submissionId,
-      task_id: task.id,
-      status: "pending",
+      id:
+        submissionId,
+
+      task_id:
+        task.id,
+
+      status:
+        "pending",
+
       reward,
-      created_at: createdAt
+
+      created_at:
+        createdAt
     }
   });
 }
@@ -2018,21 +2178,27 @@ loginForm.addEventListener(
           "/api/auth/login",
           {
             method: "POST",
+
             headers: {
               "Content-Type":
                 "application/json"
             },
-            credentials: "include",
-            body: JSON.stringify({
-              mobile:
-                document.getElementById(
-                  "loginMobile"
-                ).value,
-              password:
-                document.getElementById(
-                  "loginPassword"
-                ).value
-            })
+
+            credentials:
+              "include",
+
+            body:
+              JSON.stringify({
+                mobile:
+                  document.getElementById(
+                    "loginMobile"
+                  ).value,
+
+                password:
+                  document.getElementById(
+                    "loginPassword"
+                  ).value
+              })
           }
         );
 
@@ -2082,31 +2248,36 @@ registerForm.addEventListener(
           "/api/auth/register",
           {
             method: "POST",
+
             headers: {
               "Content-Type":
                 "application/json"
             },
-            body: JSON.stringify({
-              mobile:
-                document.getElementById(
-                  "registerMobile"
-                ).value,
 
-              password:
-                document.getElementById(
-                  "registerPassword"
-                ).value,
+            body:
+              JSON.stringify({
 
-              confirm_password:
-                document.getElementById(
-                  "registerConfirm"
-                ).value,
+                mobile:
+                  document.getElementById(
+                    "registerMobile"
+                  ).value,
 
-              referral_id:
-                document.getElementById(
-                  "registerReferral"
-                ).value
-            })
+                password:
+                  document.getElementById(
+                    "registerPassword"
+                  ).value,
+
+                confirm_password:
+                  document.getElementById(
+                    "registerConfirm"
+                  ).value,
+
+                referral_id:
+                  document.getElementById(
+                    "registerReferral"
+                  ).value
+
+              })
           }
         );
 
@@ -2341,13 +2512,6 @@ button.secondary {
 
 .vip {
   border: 2px solid #d9b44a;
-}
-
-.task-card {
-  border: 1px solid #dfe7e4;
-  border-radius: 12px;
-  padding: 15px;
-  margin-top: 12px;
 }
 
 .menu {
@@ -2641,14 +2805,19 @@ async function activateVip() {
         "/api/vip/activate-test",
         {
           method: "POST",
+
           headers: {
             "Content-Type":
               "application/json"
           },
-          credentials: "include",
-          body: JSON.stringify({
-            plan_id: "vip0"
-          })
+
+          credentials:
+            "include",
+
+          body:
+            JSON.stringify({
+              plan_id: "vip0"
+            })
         }
       );
 
@@ -2696,7 +2865,8 @@ async function logout() {
 
   } finally {
 
-    window.location.href = "/";
+    window.location.href =
+      "/";
   }
 }
 
@@ -2797,6 +2967,7 @@ body {
   border-radius: 14px;
   padding: 16px;
   margin-top: 14px;
+  background: white;
 }
 
 .task h3 {
@@ -2811,12 +2982,6 @@ body {
   border-radius: 20px;
   font-size: 12px;
   margin-right: 5px;
-}
-
-.reward {
-  font-size: 20px;
-  font-weight: bold;
-  margin: 10px 0;
 }
 
 button {
@@ -2875,6 +3040,10 @@ a {
   word-break: break-all;
 }
 
+.error {
+  color: #a33;
+}
+
 </style>
 
 </head>
@@ -2922,12 +3091,12 @@ Loading task information...
 </div>
 
 
-<div
-  id="tasks"
->
+<div id="tasks">
+
 <div class="loading">
 Loading tasks...
 </div>
+
 </div>
 
 
@@ -2938,6 +3107,42 @@ Loading tasks...
 
 let taskData = null;
 
+
+/* =========================================================
+   CLIENT HTML ESCAPE
+========================================================= */
+
+function escapeHtml(value) {
+
+  return String(
+    value == null ? "" : value
+  )
+    .replaceAll(
+      "&",
+      "&amp;"
+    )
+    .replaceAll(
+      "<",
+      "&lt;"
+    )
+    .replaceAll(
+      ">",
+      "&gt;"
+    )
+    .replaceAll(
+      '"',
+      "&quot;"
+    )
+    .replaceAll(
+      "'",
+      "&#039;"
+    );
+}
+
+
+/* =========================================================
+   LOAD TASKS
+========================================================= */
 
 async function loadTasks() {
 
@@ -2957,7 +3162,8 @@ async function loadTasks() {
       await fetch(
         "/api/tasks",
         {
-          credentials: "include"
+          credentials:
+            "include"
         }
       );
 
@@ -2973,263 +3179,360 @@ async function loadTasks() {
           "Could not load tasks."
         );
 
-      tasksContainer.innerHTML = "";
+      tasksContainer.innerHTML =
+        "";
 
       return;
     }
 
-    taskData = data;
+    taskData =
+      data;
+
+
+    /* =====================================================
+       NO VIP
+    ===================================================== */
 
     if (!data.membership) {
 
-      summary.innerHTML = `
-        <h3>No Active VIP</h3>
-        <p class="small">
-          You need an active VIP membership before you can complete tasks.
-        </p>
-        <button onclick="location.href='/dashboard'">
-          Go to Dashboard
-        </button>
-      `;
+      summary.innerHTML =
+        "<h3>No Active VIP</h3>" +
 
-      tasksContainer.innerHTML = "";
+        "<p class=\"small\">" +
+        "You need an active VIP membership before you can complete tasks." +
+        "</p>" +
+
+        "<button " +
+        "onclick=\"location.href='/dashboard'\">" +
+        "Go to Dashboard" +
+        "</button>";
+
+      tasksContainer.innerHTML =
+        "";
 
       return;
     }
 
-    summary.innerHTML = `
-      <h3>${escapeHtml(
+
+    /* =====================================================
+       SUMMARY
+    ===================================================== */
+
+    summary.innerHTML =
+      "<h3>" +
+      escapeHtml(
         data.membership.plan_name
-      )}</h3>
+      ) +
+      "</h3>" +
 
-      <p class="small">
-        Today's tasks:
-        <strong>
-        ${data.daily.completed}/${data.daily.limit}
-        </strong>
-      </p>
+      "<p class=\"small\">" +
+      "Today's tasks: " +
 
-      <p class="small">
-        Remaining today:
-        <strong>
-        ${data.daily.remaining}
-        </strong>
-      </p>
+      "<strong>" +
+      Number(
+        data.daily.completed
+      ) +
+      "/" +
+      Number(
+        data.daily.limit
+      ) +
+      "</strong>" +
 
-      <p class="small">
-        Reward per task:
-        <strong>
-        ৳${Number(
-          data.membership.task_reward
-        ).toFixed(2)}
-        </strong>
-      </p>
+      "</p>" +
 
-      <p class="small">
-        VIP expires:
-        ${escapeHtml(
-          data.membership.expires_at
-        )}
-      </p>
-    `;
+      "<p class=\"small\">" +
+      "Remaining today: " +
 
-    if (!data.tasks.length) {
+      "<strong>" +
+      Number(
+        data.daily.remaining
+      ) +
+      "</strong>" +
 
-      tasksContainer.innerHTML = `
-        <div class="card">
-          <h3>No Tasks Available</h3>
-          <p class="small">
-            There are currently no active tasks.
-          </p>
-        </div>
-      `;
+      "</p>" +
+
+      "<p class=\"small\">" +
+      "Reward per task: " +
+
+      "<strong>৳" +
+      Number(
+        data.membership.task_reward
+      ).toFixed(2) +
+
+      "</strong>" +
+
+      "</p>" +
+
+      "<p class=\"small\">" +
+      "VIP expires: " +
+
+      escapeHtml(
+        data.membership.expires_at
+      ) +
+
+      "</p>";
+
+
+    /* =====================================================
+       NO TASKS
+    ===================================================== */
+
+    if (
+      !Array.isArray(data.tasks) ||
+      data.tasks.length === 0
+    ) {
+
+      tasksContainer.innerHTML =
+        "<div class=\"card\">" +
+
+        "<h3>No Tasks Available</h3>" +
+
+        "<p class=\"small\">" +
+        "There are currently no active tasks." +
+        "</p>" +
+
+        "</div>";
 
       return;
     }
+
+
+    /* =====================================================
+       RENDER TASKS
+    ===================================================== */
 
     tasksContainer.innerHTML =
       data.tasks
         .map(
-          task => renderTask(task)
+          function(task) {
+            return renderTask(task);
+          }
         )
         .join("");
 
   } catch (error) {
 
     summary.innerHTML =
-      `
-      <strong>
-      Network error.
-      </strong>
-      `;
+      "<strong class=\"error\">" +
+      "Network error. Please try again." +
+      "</strong>";
 
-    tasksContainer.innerHTML = "";
+    tasksContainer.innerHTML =
+      "";
   }
 }
 
+
+/* =========================================================
+   RENDER TASK
+========================================================= */
 
 function renderTask(task) {
 
   const submitted =
-    task.already_submitted_today;
+    Boolean(
+      task.already_submitted_today
+    );
 
   const dailyLimitReached =
-    taskData.daily.remaining <= 0;
+    !taskData ||
+    !taskData.daily ||
+    Number(
+      taskData.daily.remaining
+    ) <= 0;
 
-  let buttonText =
-    "Submit Task";
+
+  let targetHtml =
+    "";
+
+  if (task.target_url) {
+
+    targetHtml =
+      "<p class=\"small\">" +
+      "Target:" +
+      "</p>" +
+
+      "<p>" +
+
+      "<a " +
+      "href=\"" +
+      escapeHtml(
+        task.target_url
+      ) +
+      "\" " +
+      "target=\"_blank\" " +
+      "rel=\"noopener noreferrer\">" +
+      "Open Task Link" +
+      "</a>" +
+
+      "</p>";
+  }
+
+
+  let submissionHtml =
+    "";
+
 
   if (submitted) {
-    buttonText =
-      "Already Submitted Today";
+
+    submissionHtml =
+      "<div class=\"status\">" +
+
+      "<strong>" +
+      "Submission:" +
+      "</strong> " +
+
+      escapeHtml(
+        task.submission &&
+        task.submission.status
+          ? task.submission.status
+          : "pending"
+      ) +
+
+      "<br>" +
+
+      "<span class=\"small\">" +
+      "Your submission is waiting for review." +
+      "</span>" +
+
+      "</div>";
+
+  } else {
+
+    const placeholder =
+      Number(
+        task.proof_required
+      ) === 1
+        ? "Enter your proof here..."
+        : "Optional proof...";
+
+
+    const disabled =
+      dailyLimitReached
+        ? " disabled"
+        : "";
+
+
+    submissionHtml =
+      "<textarea " +
+
+      "id=\"proof-" +
+      escapeHtml(
+        task.id
+      ) +
+      "\" " +
+
+      "placeholder=\"" +
+      escapeHtml(
+        placeholder
+      ) +
+      "\"></textarea>" +
+
+      "<button" +
+      disabled +
+
+      " onclick=\"submitTask('" +
+      escapeHtml(
+        task.id
+      ) +
+      "')\">" +
+
+      (
+        dailyLimitReached
+          ? "Daily Limit Reached"
+          : "Submit Task"
+      ) +
+
+      "</button>" +
+
+      "<div " +
+
+      "id=\"message-" +
+      escapeHtml(
+        task.id
+      ) +
+      "\" " +
+
+      "class=\"small\" " +
+
+      "style=\"margin-top:8px\">" +
+
+      "</div>";
   }
 
-  if (
-    !submitted &&
-    dailyLimitReached
-  ) {
-    buttonText =
-      "Daily Limit Reached";
-  }
 
-  return `
-    <div class="task">
+  return (
+    "<div class=\"task\">" +
 
-      <h3>
-        ${escapeHtml(
-          task.title
-        )}
-      </h3>
+      "<h3>" +
+      escapeHtml(
+        task.title
+      ) +
+      "</h3>" +
 
-      <div>
+      "<div>" +
 
-        <span class="badge">
-          ${escapeHtml(
-            task.task_type ||
-            "Task"
-          )}
-        </span>
+      "<span class=\"badge\">" +
+      escapeHtml(
+        task.task_type ||
+        "Task"
+      ) +
+      "</span>" +
 
-        <span class="badge">
-          ৳${Number(
-            task.reward
-          ).toFixed(2)}
-        </span>
+      "<span class=\"badge\">" +
+      "৳" +
+      Number(
+        task.reward || 0
+      ).toFixed(2) +
+      "</span>" +
 
-      </div>
+      "</div>" +
 
-      <p>
-        ${escapeHtml(
-          task.description ||
-          ""
-        )}
-      </p>
+      "<p>" +
+      escapeHtml(
+        task.description ||
+        ""
+      ) +
+      "</p>" +
 
-      ${
-        task.target_url
-          ? `
-          <p class="small">
-            Target:
-          </p>
+      targetHtml +
 
-          <p>
-            <a
-              href="${escapeHtml(
-                task.target_url
-              )}"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Open Task Link
-            </a>
-          </p>
-          `
-          : ""
-      }
+      "<p class=\"small\">" +
+      "Proof required: " +
 
-      <p class="small">
-        Proof required:
-        ${
-          Number(
-            task.proof_required
-          ) === 1
-            ? "Yes"
-            : "No"
-        }
-      </p>
+      (
+        Number(
+          task.proof_required
+        ) === 1
+          ? "Yes"
+          : "No"
+      ) +
 
-      ${
-        submitted
-          ? `
-          <div class="status">
-            <strong>
-              Submission:
-            </strong>
+      "</p>" +
 
-            ${escapeHtml(
-              task.submission?.status ||
-              "pending"
-            )}
+      submissionHtml +
 
-            <br>
-
-            <span class="small">
-              Your submission is waiting for review.
-            </span>
-          </div>
-          `
-          : `
-          <textarea
-            id="proof-${escapeHtml(
-              task.id
-            )}"
-            placeholder="${
-              Number(
-                task.proof_required
-              ) === 1
-                ? "Enter your proof here..."
-                : "Optional proof..."
-            }"
-          ></textarea>
-
-          <button
-            ${
-              dailyLimitReached
-                ? "disabled"
-                : ""
-            }
-            onclick="submitTask('${escapeHtml(
-              task.id
-            )}')"
-          >
-            ${buttonText}
-          </button>
-
-          <div
-            id="message-${escapeHtml(
-              task.id
-            )}"
-            class="small"
-            style="margin-top:8px"
-          ></div>
-          `
-      }
-
-    </div>
-  `;
+    "</div>"
+  );
 }
 
+
+/* =========================================================
+   SUBMIT TASK
+========================================================= */
 
 async function submitTask(taskId) {
 
   const textarea =
     document.getElementById(
-      "proof-" + taskId
+      "proof-" +
+      taskId
     );
 
   const message =
     document.getElementById(
-      "message-" + taskId
+      "message-" +
+      taskId
     );
 
   const proof =
@@ -3237,18 +3540,44 @@ async function submitTask(taskId) {
       ? textarea.value
       : "";
 
+
   if (
-    taskData.daily.remaining <= 0
+    !taskData ||
+    !taskData.daily
   ) {
 
-    message.textContent =
-      "Your daily task limit has been reached.";
+    if (message) {
+
+      message.textContent =
+        "Task information is not ready.";
+    }
 
     return;
   }
 
-  message.textContent =
-    "Submitting...";
+
+  if (
+    Number(
+      taskData.daily.remaining
+    ) <= 0
+  ) {
+
+    if (message) {
+
+      message.textContent =
+        "Your daily task limit has been reached.";
+    }
+
+    return;
+  }
+
+
+  if (message) {
+
+    message.textContent =
+      "Submitting...";
+  }
+
 
   try {
 
@@ -3260,35 +3589,51 @@ async function submitTask(taskId) {
         ) +
         "/submit",
         {
-          method: "POST",
+          method:
+            "POST",
+
           headers: {
             "Content-Type":
               "application/json"
           },
-          credentials: "include",
-          body: JSON.stringify({
-            proof
-          })
+
+          credentials:
+            "include",
+
+          body:
+            JSON.stringify({
+              proof:
+                proof
+            })
         }
       );
 
     const data =
       await response.json();
 
+
     if (!data.success) {
 
-      message.textContent =
-        data.error ||
-        "Submission failed.";
+      if (message) {
+
+        message.textContent =
+          data.error ||
+          "Submission failed.";
+      }
 
       return;
     }
 
-    message.textContent =
-      "Submitted successfully.";
+
+    if (message) {
+
+      message.textContent =
+        "Submitted successfully. Waiting for review.";
+    }
+
 
     setTimeout(
-      () => {
+      function() {
         loadTasks();
       },
       700
@@ -3296,22 +3641,18 @@ async function submitTask(taskId) {
 
   } catch {
 
-    message.textContent =
-      "Network error.";
+    if (message) {
+
+      message.textContent =
+        "Network error.";
+    }
   }
 }
 
 
-function escapeHtml(value) {
-
-  return String(value ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#039;");
-}
-
+/* =========================================================
+   START
+========================================================= */
 
 loadTasks();
 
@@ -3354,11 +3695,14 @@ export default {
           null,
           {
             status: 204,
+
             headers: {
               "Access-Control-Allow-Origin":
                 "*",
+
               "Access-Control-Allow-Headers":
                 "Content-Type, Authorization",
+
               "Access-Control-Allow-Methods":
                 "GET, POST, PUT, PATCH, DELETE, OPTIONS"
             }
@@ -3421,9 +3765,12 @@ export default {
 
         return json({
           success: true,
-          service: "PUREEARNX API",
-          database: true,
-          status: "online"
+          service:
+            "PUREEARNX API",
+          database:
+            true,
+          status:
+            "online"
         });
       }
 
@@ -3747,8 +4094,10 @@ export default {
 
         return json({
           success: true,
+
           message:
             "VIP membership activated successfully for testing.",
+
           membership:
             result.membership
         });
@@ -3851,11 +4200,22 @@ export default {
       return html(
         `
 <!doctype html>
+
 <html>
+
 <head>
+
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>404 — PUREEARNX</title>
+
+<meta
+  name="viewport"
+  content="width=device-width,initial-scale=1"
+>
+
+<title>
+404 — PUREEARNX
+</title>
+
 </head>
 
 <body style="
@@ -3864,7 +4224,9 @@ padding:40px;
 text-align:center;
 ">
 
-<h1>404</h1>
+<h1>
+404
+</h1>
 
 <p>
 Page not found.
@@ -3875,6 +4237,7 @@ Go Home
 </a>
 
 </body>
+
 </html>
         `,
         404
@@ -3885,8 +4248,10 @@ Go Home
       return json(
         {
           success: false,
+
           error:
             "Internal server error.",
+
           detail:
             error?.message ||
             String(error)
