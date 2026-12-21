@@ -1400,22 +1400,6 @@ async function activateFreeVipForTesting(
    TASK HELPERS
 ========================================================= */
 
-/*
-  DAILY TASK COUNT
-
-  IMPORTANT:
-  This counts EVERY task submission created today,
-  regardless of whether it is pending, approved, or rejected.
-
-  Therefore:
-
-  0 submissions = 2 remaining
-  1 submission  = 1 remaining
-  2 submissions = 0 remaining
-
-  This matches the VIP daily submission rule.
-*/
-
 async function getTodayTaskCount(
   env,
   userId
@@ -1939,7 +1923,7 @@ async function singleTask(
 
 
 /* =========================================================
-   SUBMIT TASK
+   SUBMIT TASK — AUTO APPROVE
 ========================================================= */
 
 async function submitTask(
@@ -1966,6 +1950,11 @@ async function submitTask(
     );
   }
 
+
+  /* =======================================================
+     ACTIVE VIP
+  ======================================================= */
+
   const membership =
     await getActiveVipMembership(
       env,
@@ -1983,6 +1972,11 @@ async function submitTask(
       403
     );
   }
+
+
+  /* =======================================================
+     TASK
+  ======================================================= */
 
   const task =
     await getTaskById(
@@ -2014,43 +2008,55 @@ async function submitTask(
     );
   }
 
+
+  /* =======================================================
+     DAILY USER TASK LIMIT
+  ======================================================= */
+
   const todayCount =
     await getTodayTaskCount(
       env,
       user.id
     );
 
-  if (
-    todayCount >=
+  const dailyLimit =
     Number(
       membership.task_limit
-    )
+    );
+
+  if (
+    todayCount >=
+    dailyLimit
   ) {
 
     return json(
       {
         success: false,
+
         error:
           "You have reached your daily task limit.",
+
         daily_limit:
-          Number(
-            membership.task_limit
-          ),
+          dailyLimit,
+
         completed:
-          todayCount
+          todayCount,
+
+        remaining:
+          0
       },
       400
     );
   }
 
+
+  /* =======================================================
+     PER-TASK DAILY LIMIT
+  ======================================================= */
+
   if (
     Number(task.daily_limit || 0) > 0
   ) {
-
-    /*
-      Per-task daily limit also counts every
-      submission made today, regardless of status.
-    */
 
     const taskDailyCount =
       await env.DB.prepare(`
@@ -2093,13 +2099,27 @@ async function submitTask(
       return json(
         {
           success: false,
+
           error:
-            "You have reached the daily limit for this task."
+            "You have reached the daily limit for this task.",
+
+          task_daily_limit:
+            Number(
+              task.daily_limit
+            ),
+
+          completed:
+            taskCount
         },
         400
       );
     }
   }
+
+
+  /* =======================================================
+     DUPLICATE TASK CHECK
+  ======================================================= */
 
   const existingSubmission =
     await getTaskSubmissionToday(
@@ -2113,14 +2133,21 @@ async function submitTask(
     return json(
       {
         success: false,
+
         error:
           "You have already submitted this task today.",
+
         submission:
           existingSubmission
       },
       400
     );
   }
+
+
+  /* =======================================================
+     READ SUBMISSION
+  ======================================================= */
 
   let body = {};
 
@@ -2143,11 +2170,17 @@ async function submitTask(
     );
   }
 
+
   const proof =
     clean(
       body.proof ||
       body.proof_text
     );
+
+
+  /* =======================================================
+     PROOF VALIDATION
+  ======================================================= */
 
   if (
     Number(task.proof_required) === 1 &&
@@ -2176,6 +2209,11 @@ async function submitTask(
     );
   }
 
+
+  /* =======================================================
+     REWARD
+  ======================================================= */
+
   const reward =
     Number(
       membership.task_reward
@@ -2196,70 +2234,221 @@ async function submitTask(
     );
   }
 
+
+  /* =======================================================
+     IDS / TIME
+  ======================================================= */
+
   const submissionId =
     randomId("sub_");
 
   const createdAt =
     nowISO();
 
+  const transactionId =
+    `task_reward_${submissionId}`;
+
+
+  /* =======================================================
+     AUTO APPROVAL + WALLET CREDIT
+     
+     The task is immediately created as APPROVED.
+     
+     No admin approval is required.
+     
+     The reward is credited in the same D1 batch.
+  ======================================================= */
+
   try {
 
-    await env.DB.prepare(`
-      INSERT INTO task_submissions (
-        id,
-        task_id,
-        user_id,
-        proof,
-        status,
-        reward,
-        reviewed_by,
-        reviewed_at,
-        admin_note,
-        created_at
-      )
-      VALUES (
-        ?,
-        ?,
-        ?,
-        ?,
-        'pending',
-        ?,
-        NULL,
-        NULL,
-        NULL,
-        ?
-      )
-    `)
-      .bind(
-        submissionId,
-        task.id,
-        user.id,
-        proof,
-        reward,
-        createdAt
-      )
-      .run();
+    await env.DB.batch([
+
+      /* ---------------------------------------------------
+         MAKE SURE WALLET EXISTS
+      --------------------------------------------------- */
+
+      env.DB.prepare(`
+        INSERT OR IGNORE INTO wallets (
+          user_id,
+          balance,
+          total_earned,
+          total_withdrawn,
+          updated_at
+        )
+        VALUES (?, 0, 0, 0, ?)
+      `)
+        .bind(
+          user.id,
+          createdAt
+        ),
+
+
+      /* ---------------------------------------------------
+         CREATE AUTO-APPROVED SUBMISSION
+      --------------------------------------------------- */
+
+      env.DB.prepare(`
+        INSERT INTO task_submissions (
+          id,
+          task_id,
+          user_id,
+          proof,
+          status,
+          reward,
+          reviewed_by,
+          reviewed_at,
+          admin_note,
+          created_at
+        )
+        VALUES (
+          ?,
+          ?,
+          ?,
+          ?,
+          'approved',
+          ?,
+          NULL,
+          ?,
+          'Automatically approved',
+          ?
+        )
+      `)
+        .bind(
+          submissionId,
+          task.id,
+          user.id,
+          proof,
+          reward,
+          createdAt,
+          createdAt
+        ),
+
+
+      /* ---------------------------------------------------
+         CREDIT REWARD
+      --------------------------------------------------- */
+
+      env.DB.prepare(`
+        UPDATE wallets
+        SET
+          balance = balance + ?,
+          total_earned = total_earned + ?,
+          updated_at = ?
+        WHERE user_id = ?
+      `)
+        .bind(
+          reward,
+          reward,
+          createdAt,
+          user.id
+        ),
+
+
+      /* ---------------------------------------------------
+         WALLET TRANSACTION
+      --------------------------------------------------- */
+
+      env.DB.prepare(`
+        INSERT INTO wallet_transactions (
+          id,
+          user_id,
+          type,
+          amount,
+          balance_before,
+          balance_after,
+          reference_type,
+          reference_id,
+          description,
+          created_at
+        )
+        SELECT
+          ?,
+          user_id,
+          'task_reward',
+          ?,
+          balance - ?,
+          balance,
+          'task_submission',
+          ?,
+          'Task reward auto approved',
+          ?
+        FROM wallets
+        WHERE user_id = ?
+      `)
+        .bind(
+          transactionId,
+          reward,
+          reward,
+          submissionId,
+          createdAt,
+          user.id
+        )
+
+    ]);
 
   } catch (error) {
 
     return json(
       {
         success: false,
+
         error:
           error?.message ||
-          "Could not submit task."
+          "Could not complete task."
       },
       500
     );
   }
 
+
+  /* =======================================================
+     GET UPDATED WALLET
+  ======================================================= */
+
+  const wallet =
+    await env.DB.prepare(`
+      SELECT
+        balance,
+        total_earned,
+        total_withdrawn
+      FROM wallets
+      WHERE user_id = ?
+      LIMIT 1
+    `)
+      .bind(
+        user.id
+      )
+      .first();
+
+
+  /* =======================================================
+     UPDATED DAILY COUNT
+  ======================================================= */
+
+  const newTodayCount =
+    todayCount + 1;
+
+  const remaining =
+    Math.max(
+      0,
+      dailyLimit -
+      newTodayCount
+    );
+
+
+  /* =======================================================
+     SUCCESS
+  ======================================================= */
+
   return json({
+
     success: true,
 
     message:
-      "Task submitted successfully. Your submission is pending review.",
+      "Task completed successfully. Reward has been credited to your wallet.",
 
     submission: {
+
       id:
         submissionId,
 
@@ -2267,12 +2456,43 @@ async function submitTask(
         task.id,
 
       status:
-        "pending",
+        "approved",
 
       reward,
 
       created_at:
         createdAt
+    },
+
+    reward,
+
+    wallet: {
+
+      balance:
+        Number(
+          wallet?.balance || 0
+        ),
+
+      total_earned:
+        Number(
+          wallet?.total_earned || 0
+        ),
+
+      total_withdrawn:
+        Number(
+          wallet?.total_withdrawn || 0
+        )
+    },
+
+    daily: {
+
+      completed:
+        newTodayCount,
+
+      limit:
+        dailyLimit,
+
+      remaining
     }
   });
 }
@@ -3038,15 +3258,6 @@ async function serveAsset(
       await env.ASSETS.fetch(
         request
       );
-
-    /*
-      Cloudflare Assets returns a Response even
-      when the requested file does not exist.
-
-      Only return the asset when it actually exists.
-      Otherwise return null so the Worker can use
-      its own fallback page.
-    */
 
     if (!response || !response.ok) {
       return null;
