@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b3b35">
+
+  <title>Referrals — PUREEARNX</title>
+
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+
+<body>
+
+  <main class="dashboard-page">
+
+    <header class="dashboard-header">
+
+      <div>
+        <div class="brand">PUREEARNX</div>
+        <div class="welcome">My Referrals</div>
+      </div>
+
+      <a href="/dashboard.html" class="logout-btn">
+        Back
+      </a>
+
+    </header>
+
+
+    <section id="loadingBox" class="loading-box">
+      Loading referrals...
+    </section>
+
+
+    <section id="referralsContent" class="dashboard-content hidden">
+
+      <div class="section-card">
+
+        <div class="section-title">
+          Referral Information
+        </div>
+
+        <p>
+          Your referral system will appear here.
+        </p>
+
+        <div class="profile-info">
+
+          <div class="profile-row">
+            <span>Referral ID</span>
+            <strong id="referralId">—</strong>
+          </div>
+
+          <div class="profile-row">
+            <span>Valid Referrals</span>
+            <strong id="validReferrals">0</strong>
+          </div>
+
+          <div class="profile-row">
+            <span>Referral Earnings</span>
+            <strong id="referralEarnings">৳0.00</strong>
+          </div>
+
+        </div>
+
+      </div>
+
+
+      <div class="section-card">
+
+        <div class="section-title">
+          How Referrals Work
+        </div>
+
+        <p>
+          Invite new users using your referral ID.
+        </p>
+
+        <p>
+          Referral rewards will be added after the
+          referred user becomes a valid referral.
+        </p>
+
+      </div>
+
+
+      <div class="section-card">
+
+        <a href="/dashboard.html" class="primary-btn">
+          ← Back to Dashboard
+        </a>
+
+      </div>
+
+    </section>
+
+
+    <section id="errorBox" class="error-box hidden">
+
+      <strong>
+        Unable to load referrals.
+      </strong>
+
+      <p id="errorText">
+        Please login again.
+      </p>
+
+      <a href="/" class="primary-btn">
+        Go to Login
+      </a>
+
+    </section>
+
+  </main>
+
+
+  <script>
+
+    (function () {
+
+      const loadingBox =
+        document.getElementById("loadingBox");
+
+      const referralsContent =
+        document.getElementById("referralsContent");
+
+      const errorBox =
+        document.getElementById("errorBox");
+
+      const errorText =
+        document.getElementById("errorText");
+
+
+      function money(value) {
+
+        return "৳" + Number(value || 0).toFixed(2);
+
+      }
+
+
+      function showError(message) {
+
+        loadingBox.classList.add("hidden");
+
+        referralsContent.classList.add("hidden");
+
+        errorBox.classList.remove("hidden");
+
+        errorText.textContent =
+          message || "Please login again.";
+
+      }
+
+
+      async function loadReferrals() {
+
+        try {
+
+          const response =
+            await fetch("/api/auth/me", {
+              method: "GET",
+              credentials: "include",
+              cache: "no-store"
+            });
+
+
+          const data =
+            await response.json();
+
+
+          if (!response.ok || !data.success) {
+
+            showError(
+              data.error ||
+              "Authentication required."
+            );
+
+            return;
+
+          }
+
+
+          const user =
+            data.user;
+
+
+          document.getElementById("referralId")
+            .textContent =
+              user.referral_id || "—";
+
+
+          /*
+            Referral statistics will be connected
+            to the D1 referral system later.
+          */
+
+          document.getElementById("validReferrals")
+            .textContent = "0";
+
+
+          document.getElementById("referralEarnings")
+            .textContent = money(0);
+
+
+          loadingBox.classList.add("hidden");
+
+          referralsContent.classList.remove("hidden");
+
+        }
+
+        catch (error) {
+
+          console.error(error);
+
+          showError(
+            "Unable to connect to the server."
+          );
+
+        }
+
+      }
+
+
+      loadReferrals();
+
+    })();
+
+  </script>
+
+</body>
+</html>
