@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b3b35">
+
+  <title>Support — PUREEARNX</title>
+
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+
+<body>
+
+  <main class="dashboard-page">
+
+    <header class="dashboard-header">
+
+      <div>
+        <div class="brand">PUREEARNX</div>
+        <div class="welcome">Customer Support</div>
+      </div>
+
+      <a href="/dashboard.html" class="logout-btn">
+        Back
+      </a>
+
+    </header>
+
+
+    <section id="loadingBox" class="loading-box">
+      Loading support...
+    </section>
+
+
+    <section id="supportContent" class="dashboard-content hidden">
+
+      <div class="section-card">
+
+        <div class="section-title">
+          Personal Support
+        </div>
+
+        <p>
+          Need help with your account, tasks,
+          wallet, VIP membership or withdrawal?
+        </p>
+
+        <p>
+          Send a message to the PUREEARNX support team.
+        </p>
+
+      </div>
+
+
+      <div class="section-card">
+
+        <div class="section-title">
+          Start a Conversation
+        </div>
+
+        <form id="supportForm">
+
+          <label for="subject">
+            Subject
+          </label>
+
+          <input
+            type="text"
+            id="subject"
+            placeholder="Enter your subject"
+            maxlength="150"
+            required
+          >
+
+
+          <br><br>
+
+
+          <label for="message">
+            Message
+          </label>
+
+          <textarea
+            id="message"
+            rows="6"
+            placeholder="Write your message..."
+            maxlength="2000"
+            required
+          ></textarea>
+
+
+          <br><br>
+
+
+          <button
+            type="submit"
+            class="primary-btn"
+          >
+            Send Message
+          </button>
+
+        </form>
+
+      </div>
+
+
+      <div class="section-card">
+
+        <div class="section-title">
+          My Conversations
+        </div>
+
+        <div id="conversationList">
+
+          <p>
+            No conversations loaded yet.
+          </p>
+
+        </div>
+
+      </div>
+
+
+      <div class="section-card">
+
+        <a href="/dashboard.html" class="primary-btn">
+          ← Back to Dashboard
+        </a>
+
+      </div>
+
+    </section>
+
+
+    <section id="errorBox" class="error-box hidden">
+
+      <strong>
+        Unable to load support.
+      </strong>
+
+      <p id="errorText">
+        Please login again.
+      </p>
+
+      <a href="/" class="primary-btn">
+        Go to Login
+      </a>
+
+    </section>
+
+  </main>
+
+
+  <script>
+
+    (function () {
+
+      const loadingBox =
+        document.getElementById("loadingBox");
+
+      const supportContent =
+        document.getElementById("supportContent");
+
+      const errorBox =
+        document.getElementById("errorBox");
+
+      const errorText =
+        document.getElementById("errorText");
+
+      const supportForm =
+        document.getElementById("supportForm");
+
+
+      function showError(message) {
+
+        loadingBox.classList.add("hidden");
+
+        supportContent.classList.add("hidden");
+
+        errorBox.classList.remove("hidden");
+
+        errorText.textContent =
+          message || "Please login again.";
+
+      }
+
+
+      async function loadSupport() {
+
+        try {
+
+          const response =
+            await fetch("/api/auth/me", {
+              method: "GET",
+              credentials: "include",
+              cache: "no-store"
+            });
+
+
+          const data =
+            await response.json();
+
+
+          if (!response.ok || !data.success) {
+
+            showError(
+              data.error ||
+              "Authentication required."
+            );
+
+            return;
+
+          }
+
+
+          loadingBox.classList.add("hidden");
+
+          supportContent.classList.remove("hidden");
+
+        }
+
+        catch (error) {
+
+          console.error(error);
+
+          showError(
+            "Unable to connect to the server."
+          );
+
+        }
+
+      }
+
+
+      supportForm.addEventListener(
+        "submit",
+        function (event) {
+
+          event.preventDefault();
+
+
+          const subject =
+            document.getElementById("subject")
+              .value.trim();
+
+          const message =
+            document.getElementById("message")
+              .value.trim();
+
+
+          if (!subject) {
+
+            alert("Please enter a subject.");
+
+            return;
+
+          }
+
+
+          if (!message) {
+
+            alert("Please enter your message.");
+
+            return;
+
+          }
+
+
+          alert(
+            "Support messaging API will be connected in a later step."
+          );
+
+        }
+      );
+
+
+      loadSupport();
+
+    })();
+
+  </script>
+
+</body>
+</html>
