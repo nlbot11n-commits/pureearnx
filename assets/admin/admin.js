@@ -1,366 +1,173 @@
-/* =========================================================
-   PUREEARNX ADMIN FRONTEND
-   Separate static admin UI.
-   Backend/API remains in worker.js.
-========================================================= */
+(function(){
+"use strict";
 
-(function () {
-  "use strict";
+const $ = id => document.getElementById(id);
 
-  const API = "/api";
-
-  function $(selector) {
-    return document.querySelector(selector);
+async function api(path, options={}){
+  const opts = {...options, credentials:"include"};
+  opts.headers = {"Content-Type":"application/json", ...(options.headers||{})};
+  const response = await fetch(path, opts);
+  let data = {};
+  try { data = await response.json(); } catch {}
+  if(response.status === 401){
+    location.href="/admin.html";
+    throw new Error("Admin authentication required.");
   }
+  return {response,data};
+}
 
-  function escapeHTML(value) {
-    return String(value ?? "")
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#039;");
-  }
-
-  function formatDate(value) {
-    if (!value) return "—";
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return String(value);
-    return date.toLocaleString();
-  }
-
-  async function api(path, options = {}) {
-    const response = await fetch(API + path, {
-      credentials: "include",
-      cache: "no-store",
-      ...options,
-      headers: {
-        "Content-Type": "application/json",
-        ...(options.headers || {})
-      }
-    });
-
-    let data = {};
-    try {
-      data = await response.json();
-    } catch (_) {}
-
-    if (!response.ok) {
-      const message = data.message || data.error || "Request failed.";
-      const error = new Error(message);
-      error.status = response.status;
-      error.data = data;
-      throw error;
+async function checkAdmin(){
+  try{
+    const {response,data}=await api("/api/admin/me");
+    if(!response.ok || !data.success){
+      location.href="/admin.html";
+      return false;
     }
-
-    return data;
+    $("adminIdentity").textContent="Admin: "+data.admin.username;
+    return true;
+  }catch{
+    return false;
   }
+}
 
-  function showToast(message, type = "normal") {
-    const toast = $("#toast");
-    if (!toast) return;
-
-    toast.textContent = message;
-    toast.className = "toast show " + type;
-
-    clearTimeout(showToast.timer);
-    showToast.timer = setTimeout(() => {
-      toast.className = "toast";
-    }, 3200);
+async function loadUsers(){
+  const body=$("usersTableBody");
+  const msg=$("usersMessage");
+  body.innerHTML="<tr><td colspan='6'>Loading users...</td></tr>";
+  msg.textContent="";
+  try{
+    const q=encodeURIComponent($("userSearch").value.trim());
+    const status=encodeURIComponent($("userStatus").value);
+    const {data}=await api("/api/admin/users?search="+q+"&status="+status+"&limit=100");
+    if(!data.success) throw new Error(data.error||"Could not load users.");
+    const users=data.users||[];
+    $("statUsers").textContent=String(data.total ?? users.length);
+    $("statActive").textContent=String(data.active_count ?? users.filter(u=>u.status==="active").length);
+    if(!users.length){
+      body.innerHTML="<tr><td colspan='6'>No users found.</td></tr>";
+      return;
+    }
+    body.innerHTML=users.map(u=>{
+      const vip=u.vip_plan_name ? escapeHtml(u.vip_plan_name) : "No active VIP";
+      const joined=u.created_at ? escapeHtml(formatDate(u.created_at)) : "—";
+      return `<tr>
+        <td><div class="user-main">${escapeHtml(u.mobile||u.id||"—")}</div><div class="user-sub">${escapeHtml(u.id||"")}</div></td>
+        <td><span class="status ${escapeHtml(u.status||"")}">${escapeHtml(u.status||"—")}</span></td>
+        <td><strong>৳${money(u.balance)}</strong><div class="user-sub">Earned: ৳${money(u.total_earned)}<br>Withdrawn: ৳${money(u.total_withdrawn)}</div></td>
+        <td>${vip}<div class="user-sub">${u.vip_expires_at?escapeHtml(formatDate(u.vip_expires_at)):""}</div></td>
+        <td>${escapeHtml(u.referral_id||"—")}<div class="user-sub">Referred by: ${escapeHtml(u.referred_by||"—")}</div></td>
+        <td>${joined}</td>
+      </tr>`;
+    }).join("");
+  }catch(e){
+    body.innerHTML="<tr><td colspan='6'>Could not load users.</td></tr>";
+    msg.textContent=e.message;
   }
+}
 
-  function showLoginMessage(message, type = "error") {
-    const box = $("#loginMessage");
-    if (!box) return;
-    box.textContent = message;
-    box.className = "form-message " + type;
+async function loadSubmissionCount(){
+  try{
+    const {data}=await api("/api/admin/task-submissions?status=pending");
+    const list=data.submissions||[];
+    $("statPending").textContent=String(list.length);
+  }catch{}
+}
+
+async function loadSubmissions(){
+  const box=$("submissionsList");
+  const msg=$("submissionsMessage");
+  box.innerHTML="Loading...";
+  msg.textContent="";
+  try{
+    const {data}=await api("/api/admin/task-submissions?status=pending");
+    const list=data.submissions||[];
+    $("statPending").textContent=String(list.length);
+    if(!list.length){box.innerHTML="<div class='notice'>No pending task proofs.</div>";return;}
+    box.innerHTML="";
+    list.forEach(item=>{
+      const card=document.createElement("div");
+      card.className="submission-card";
+      card.innerHTML=`<strong>${escapeHtml(item.task_title||"Task")}</strong>
+        <div class="user-sub">User: ${escapeHtml(item.user_mobile||item.user_id||"—")} · Reward: ৳${money(item.reward)}</div>
+        <div class="proof"></div>
+        <textarea class="review-note" placeholder="Optional admin note / rejection reason"></textarea>
+        <div class="review-actions">
+          <button class="approve">Approve</button>
+          <button class="reject">Reject</button>
+        </div>`;
+      card.querySelector(".proof").textContent=item.proof||"(No proof)";
+      const note=card.querySelector(".review-note");
+      card.querySelector(".approve").onclick=()=>reviewSubmission(item.id,"approve",note.value);
+      card.querySelector(".reject").onclick=()=>reviewSubmission(item.id,"reject",note.value);
+      box.appendChild(card);
+    });
+  }catch(e){
+    box.innerHTML="";
+    msg.textContent=e.message;
   }
+}
 
-  async function initLogin() {
-    const form = $("#adminLoginForm");
-    if (!form) return;
+async function reviewSubmission(id,action,note){
+  if(!confirm(action==="approve"?"Approve this submission and credit the reward?":"Reject this submission?")) return;
+  try{
+    const {data}=await api("/api/admin/task-submissions/"+encodeURIComponent(id)+"/"+action,{
+      method:"POST",body:JSON.stringify({note})
+    });
+    if(!data.success) throw new Error(data.error||"Action failed.");
+    await loadSubmissions();
+    await loadUsers();
+  }catch(e){alert(e.message);}
+}
 
-    // If already logged in, go directly to dashboard.
-    try {
-      const me = await api("/admin/me");
-      if (me && (me.admin || me.user || me.authenticated)) {
-        window.location.href = "./admin-dashboard.html";
-        return;
-      }
-    } catch (_) {}
+async function logout(){
+  try{await fetch("/api/admin/logout",{method:"POST",credentials:"include"});}catch{}
+  location.href="/admin.html";
+}
 
-    form.addEventListener("submit", async function (event) {
-      event.preventDefault();
+function money(v){return Number(v||0).toFixed(2)}
+function formatDate(v){const d=new Date(v);return Number.isNaN(d.getTime())?String(v):d.toLocaleString()}
+function escapeHtml(v){return String(v??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#039;")}
 
-      const button = $("#loginBtn");
-      const username = $("#username").value.trim();
-      const password = $("#password").value;
+function showSection(name){
+  document.querySelectorAll(".panel-section").forEach(x=>x.classList.add("hidden"));
+  const target=$("section-"+name);
+  if(target) target.classList.remove("hidden");
+  document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.section===name));
+  if(name==="users") loadUsers();
+  if(name==="submissions") loadSubmissions();
+}
 
-      if (!username || !password) {
-        showLoginMessage("Username and password are required.");
-        return;
-      }
-
-      button.disabled = true;
-      button.textContent = "Signing in...";
-      showLoginMessage("");
-
-      try {
-        const result = await api("/admin/login", {
-          method: "POST",
-          body: JSON.stringify({ username, password })
+document.addEventListener("DOMContentLoaded",async()=>{
+  if($("adminLoginForm")){
+    $("adminLoginForm").addEventListener("submit",async e=>{
+      e.preventDefault();
+      $("loginMessage").textContent="Signing in...";
+      try{
+        const {response,data}=await api("/api/admin/login",{
+          method:"POST",
+          body:JSON.stringify({username:$("username").value.trim(),password:$("password").value})
         });
-
-        if (result && result.success === false) {
-          throw new Error(result.message || "Login failed.");
-        }
-
-        window.location.href = "./admin-dashboard.html";
-      } catch (error) {
-        showLoginMessage(error.message || "Login failed.");
-        button.disabled = false;
-        button.textContent = "Sign In";
-      }
+        if(!response.ok||!data.success) throw new Error(data.error||"Login failed.");
+        location.href="/admin-dashboard.html";
+      }catch(e){$("loginMessage").textContent=e.message;}
     });
+    return;
   }
 
-  async function getAdmin() {
-    const result = await api("/admin/me");
-
-    // Different safe response shapes are accepted because the
-    // existing Worker may return the admin object directly or nested.
-    const admin = result.admin || result.user || result;
-
-    if (!admin || result.authenticated === false) {
-      throw new Error("Admin session expired.");
-    }
-
-    return admin;
-  }
-
-  function getSubmissionId(item) {
-    return item.id ?? item.submission_id ?? item.submissionId;
-  }
-
-  function renderSubmission(item) {
-    const id = getSubmissionId(item);
-    const taskName = item.task_title || item.task_name || item.title || item.task_id || "Task";
-    const userName = item.mobile || item.user_mobile || item.user_id || item.customer || "User";
-    const proof = item.proof || item.proof_url || item.screenshot || "";
-
-    return `
-      <article class="submission-card">
-        <div class="submission-main">
-          <div class="submission-title-row">
-            <h3>${escapeHTML(taskName)}</h3>
-            <span class="status-badge pending">${escapeHTML(item.status || "pending")}</span>
-          </div>
-
-          <div class="submission-meta">
-            <span><b>User:</b> ${escapeHTML(userName)}</span>
-            <span><b>Submitted:</b> ${escapeHTML(formatDate(item.created_at))}</span>
-            <span><b>Reward:</b> ৳${escapeHTML(item.reward ?? 0)}</span>
-          </div>
-
-          ${
-            proof
-              ? `<div class="proof-box"><b>Proof:</b><div>${escapeHTML(proof)}</div></div>`
-              : `<div class="proof-box muted">No proof text supplied.</div>`
-          }
-        </div>
-
-        <div class="submission-actions">
-          <button class="btn btn-success" data-action="approve" data-id="${escapeHTML(id)}">Approve</button>
-          <button class="btn btn-danger" data-action="reject" data-id="${escapeHTML(id)}">Reject</button>
-        </div>
-      </article>
-    `;
-  }
-
-  function bindSubmissionActions(container) {
-    if (!container) return;
-
-    container.querySelectorAll("[data-action]").forEach((button) => {
-      button.addEventListener("click", async function () {
-        const action = button.dataset.action;
-        const id = button.dataset.id;
-
-        if (!id) {
-          showToast("Submission ID is missing.", "error");
-          return;
-        }
-
-        const confirmText = action === "approve"
-          ? "Approve this task submission?"
-          : "Reject this task submission?";
-
-        if (!window.confirm(confirmText)) return;
-
-        button.disabled = true;
-        const oldText = button.textContent;
-        button.textContent = action === "approve" ? "Approving..." : "Rejecting...";
-
-        try {
-          const path = `/admin/task-submissions/${encodeURIComponent(id)}/${action}`;
-          const result = await api(path, {
-            method: "POST",
-            body: JSON.stringify({})
-          });
-
-          if (result && result.success === false) {
-            throw new Error(result.message || `Unable to ${action} submission.`);
-          }
-
-          showToast(
-            action === "approve"
-              ? "Submission approved."
-              : "Submission rejected.",
-            "success"
-          );
-
-          await loadSubmissions();
-        } catch (error) {
-          showToast(error.message || "Action failed.", "error");
-          button.disabled = false;
-          button.textContent = oldText;
-        }
-      });
+  if(!$("adminIdentity")) return;
+  if(!await checkAdmin()) return;
+  $("logoutBtn").onclick=logout;
+  $("refreshUsersBtn").onclick=loadUsers;
+  $("searchUsersBtn").onclick=loadUsers;
+  $("refreshSubmissionsBtn").onclick=loadSubmissions;
+  $("userSearch").addEventListener("keydown",e=>{if(e.key==="Enter")loadUsers()});
+  document.querySelectorAll(".nav-item").forEach(btn=>{
+    btn.addEventListener("click",()=>{
+      if(btn.classList.contains("disabled-nav")) return;
+      showSection(btn.dataset.section);
     });
-  }
-
-  async function loadSubmissions() {
-    const containers = [
-      $("#submissionsOverview"),
-      $("#submissionsPage")
-    ].filter(Boolean);
-
-    containers.forEach((container) => {
-      container.innerHTML = `<div class="loading-state">Loading submissions...</div>`;
-    });
-
-    try {
-      const result = await api("/admin/task-submissions");
-
-      let items = [];
-      if (Array.isArray(result)) {
-        items = result;
-      } else if (Array.isArray(result.submissions)) {
-        items = result.submissions;
-      } else if (Array.isArray(result.data)) {
-        items = result.data;
-      } else if (Array.isArray(result.items)) {
-        items = result.items;
-      }
-
-      $("#pendingCount").textContent = items.length;
-
-      if (!items.length) {
-        containers.forEach((container) => {
-          container.innerHTML = `
-            <div class="empty-state compact">
-              <div class="empty-icon">✓</div>
-              <h3>No pending submissions</h3>
-              <p>Everything is currently reviewed.</p>
-            </div>
-          `;
-        });
-        return;
-      }
-
-      containers.forEach((container) => {
-        container.innerHTML = items.map(renderSubmission).join("");
-        bindSubmissionActions(container);
-      });
-    } catch (error) {
-      containers.forEach((container) => {
-        container.innerHTML = `
-          <div class="error-state">
-            <strong>Could not load submissions.</strong>
-            <p>${escapeHTML(error.message || "Unknown error")}</p>
-          </div>
-        `;
-      });
-
-      if (error.status === 401 || error.status === 403) {
-        setTimeout(() => {
-          window.location.href = "./admin.html";
-        }, 700);
-      }
-    }
-  }
-
-  function setupNavigation() {
-    document.querySelectorAll(".nav-item[data-section]").forEach((item) => {
-      item.addEventListener("click", function (event) {
-        event.preventDefault();
-
-        const section = item.dataset.section;
-
-        document.querySelectorAll(".nav-item").forEach((nav) => nav.classList.remove("active"));
-        item.classList.add("active");
-
-        const overview = $("#overviewSection");
-        const submissions = $("#submissionsSection");
-        const placeholder = $("#placeholderSection");
-
-        overview.classList.add("hidden");
-        submissions.classList.add("hidden");
-        placeholder.classList.add("hidden");
-
-        if (section === "overview") {
-          overview.classList.remove("hidden");
-        } else if (section === "submissions") {
-          submissions.classList.remove("hidden");
-        } else {
-          placeholder.classList.remove("hidden");
-        }
-      });
-    });
-  }
-
-  async function logout() {
-    try {
-      await api("/admin/logout", {
-        method: "POST",
-        body: JSON.stringify({})
-      });
-    } catch (_) {}
-
-    window.location.href = "./admin.html";
-  }
-
-  async function initDashboard() {
-    try {
-      const admin = await getAdmin();
-
-      const name =
-        admin.username ||
-        admin.name ||
-        admin.mobile ||
-        admin.id ||
-        "Administrator";
-
-      $("#adminName").textContent = name;
-      $("#adminStatus").textContent = "Active";
-
-      setupNavigation();
-
-      $("#logoutBtn").addEventListener("click", logout);
-      $("#refreshBtn").addEventListener("click", loadSubmissions);
-      $("#refreshSubmissionsBtn").addEventListener("click", loadSubmissions);
-
-      await loadSubmissions();
-    } catch (error) {
-      if ($("#adminName")) {
-        $("#adminName").textContent = "Session expired";
-      }
-
-      window.location.href = "./admin.html";
-    }
-  }
-
-  window.PureEarnXAdmin = {
-    initLogin,
-    initDashboard
-  };
-})();
+  });
+  await loadUsers();
+  await loadSubmissionCount();
+});
+})(); 
