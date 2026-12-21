@@ -1577,7 +1577,7 @@ async function getAvailableTasks(
           OR end_at = ''
           OR end_at >= ?
         )
-      ORDER BY created_at DESC
+      ORDER BY created_at ASC
     `)
       .bind(
         currentTime,
@@ -1591,6 +1591,8 @@ async function getAvailableTasks(
 
 /* =========================================================
    TASKS API
+   IMPORTANT:
+   ONLY ONE NEXT TASK IS RETURNED.
 ========================================================= */
 
 async function listTasks(
@@ -1626,17 +1628,21 @@ async function listTasks(
 
     return json({
       success: true,
+
       tasks: [],
+
       membership: null,
+
+      daily: {
+        completed: 0,
+        limit: 0,
+        remaining: 0
+      },
+
       message:
         "An active VIP membership is required to complete tasks."
     });
   }
-
-  const tasks =
-    await getAvailableTasks(
-      env
-    );
 
   const todayCount =
     await getTodayTaskCount(
@@ -1644,18 +1650,84 @@ async function listTasks(
       user.id
     );
 
+  const dailyLimit =
+    Number(
+      membership.task_limit || 0
+    );
+
   const remaining =
     Math.max(
       0,
-      Number(
-        membership.task_limit
-      ) -
-      todayCount
+      dailyLimit - todayCount
     );
 
-  const output = [];
+
+  /* =======================================================
+     DAILY LIMIT REACHED
+  ======================================================= */
+
+  if (remaining <= 0) {
+
+    return json({
+
+      success: true,
+
+      membership: {
+        id:
+          membership.id,
+
+        plan_name:
+          membership.plan_name,
+
+        task_limit:
+          dailyLimit,
+
+        task_reward:
+          Number(
+            membership.task_reward || 0
+          ),
+
+        expires_at:
+          membership.expires_at
+      },
+
+      daily: {
+
+        completed:
+          todayCount,
+
+        limit:
+          dailyLimit,
+
+        remaining:
+          0
+      },
+
+      tasks: [],
+
+      message:
+        "Next tasks are available tomorrow."
+    });
+  }
+
+
+  /* =======================================================
+     FIND NEXT AVAILABLE TASK
+  ======================================================= */
+
+  const tasks =
+    await getAvailableTasks(
+      env
+    );
+
+  let nextTask = null;
+
 
   for (const task of tasks) {
+
+    /* -----------------------------------------------------
+       TASK ALREADY COMPLETED TODAY
+    ----------------------------------------------------- */
 
     const submission =
       await getTaskSubmissionToday(
@@ -1664,21 +1736,89 @@ async function listTasks(
         task.id
       );
 
-    output.push({
-      id: task.id,
-      title: task.title,
-      description: task.description,
-      task_type: task.task_type,
-      target_url: task.target_url,
+    if (submission) {
+      continue;
+    }
+
+
+    /* -----------------------------------------------------
+       PER TASK DAILY LIMIT
+    ----------------------------------------------------- */
+
+    if (
+      Number(task.daily_limit || 0) > 0
+    ) {
+
+      const taskDailyCount =
+        await env.DB.prepare(`
+          SELECT COUNT(*) AS count
+          FROM task_submissions
+          WHERE user_id = ?
+            AND task_id = ?
+            AND created_at >= datetime(
+              'now',
+              '+6 hours',
+              'start of day',
+              '-6 hours'
+            )
+            AND created_at < datetime(
+              'now',
+              '+6 hours',
+              'start of day',
+              '+1 day',
+              '-6 hours'
+            )
+        `)
+          .bind(
+            user.id,
+            task.id
+          )
+          .first();
+
+      const taskCount =
+        Number(
+          taskDailyCount?.count || 0
+        );
+
+      if (
+        taskCount >=
+        Number(task.daily_limit)
+      ) {
+
+        continue;
+      }
+    }
+
+
+    /* -----------------------------------------------------
+       THIS IS THE NEXT TASK
+    ----------------------------------------------------- */
+
+    nextTask = {
+
+      id:
+        task.id,
+
+      title:
+        task.title,
+
+      description:
+        task.description,
+
+      task_type:
+        task.task_type,
+
+      target_url:
+        task.target_url,
 
       reward:
         Number(
-          membership.task_reward
+          membership.task_reward || 0
         ),
 
       task_reward:
         Number(
-          membership.task_reward
+          membership.task_reward || 0
         ),
 
       task_base_reward:
@@ -1697,30 +1837,87 @@ async function listTasks(
         ),
 
       already_submitted_today:
-        Boolean(submission),
+        false,
 
       submission:
-        submission || null
+        null
+    };
+
+    break;
+  }
+
+
+  /* =======================================================
+     NO MORE AVAILABLE TASKS
+  ======================================================= */
+
+  if (!nextTask) {
+
+    return json({
+
+      success: true,
+
+      membership: {
+        id:
+          membership.id,
+
+        plan_name:
+          membership.plan_name,
+
+        task_limit:
+          dailyLimit,
+
+        task_reward:
+          Number(
+            membership.task_reward || 0
+          ),
+
+        expires_at:
+          membership.expires_at
+      },
+
+      daily: {
+
+        completed:
+          todayCount,
+
+        limit:
+          dailyLimit,
+
+        remaining:
+          remaining
+      },
+
+      tasks: [],
+
+      message:
+        "Next tasks are available tomorrow."
     });
   }
 
+
+  /* =======================================================
+     RETURN ONLY NEXT TASK
+  ======================================================= */
+
   return json({
+
     success: true,
 
     membership: {
-      id: membership.id,
+
+      id:
+        membership.id,
 
       plan_name:
         membership.plan_name,
 
       task_limit:
-        Number(
-          membership.task_limit
-        ),
+        dailyLimit,
 
       task_reward:
         Number(
-          membership.task_reward
+          membership.task_reward || 0
         ),
 
       expires_at:
@@ -1728,25 +1925,26 @@ async function listTasks(
     },
 
     daily: {
+
       completed:
         todayCount,
 
       limit:
-        Number(
-          membership.task_limit
-        ),
+        dailyLimit,
 
       remaining
     },
 
-    tasks:
-      output
+    tasks: [
+      nextTask
+    ]
   });
 }
 
 
 /* =========================================================
    SINGLE TASK API
+   PREVENT OPENING COMPLETED TASKS
 ========================================================= */
 
 async function singleTask(
@@ -1773,6 +1971,11 @@ async function singleTask(
     );
   }
 
+
+  /* =======================================================
+     ACTIVE VIP
+  ======================================================= */
+
   const membership =
     await getActiveVipMembership(
       env,
@@ -1790,6 +1993,61 @@ async function singleTask(
       403
     );
   }
+
+
+  /* =======================================================
+     DAILY LIMIT
+  ======================================================= */
+
+  const todayCount =
+    await getTodayTaskCount(
+      env,
+      user.id
+    );
+
+  const dailyLimit =
+    Number(
+      membership.task_limit || 0
+    );
+
+  const remaining =
+    Math.max(
+      0,
+      dailyLimit - todayCount
+    );
+
+  if (remaining <= 0) {
+
+    return json(
+      {
+        success: false,
+
+        error:
+          "No more tasks are available today.",
+
+        message:
+          "Next tasks are available tomorrow.",
+
+        daily: {
+
+          completed:
+            todayCount,
+
+          limit:
+            dailyLimit,
+
+          remaining:
+            0
+        }
+      },
+      400
+    );
+  }
+
+
+  /* =======================================================
+     TASK
+  ======================================================= */
 
   const task =
     await getTaskById(
@@ -1809,6 +2067,11 @@ async function singleTask(
     );
   }
 
+
+  /* =======================================================
+     TASK ACTIVE CHECK
+  ======================================================= */
+
   if (!isTaskCurrentlyActive(task)) {
 
     return json(
@@ -1821,11 +2084,10 @@ async function singleTask(
     );
   }
 
-  const todayCount =
-    await getTodayTaskCount(
-      env,
-      user.id
-    );
+
+  /* =======================================================
+     ALREADY COMPLETED TODAY
+  ======================================================= */
 
   const submission =
     await getTaskSubmissionToday(
@@ -1834,11 +2096,116 @@ async function singleTask(
       task.id
     );
 
+  if (submission) {
+
+    return json(
+      {
+        success: false,
+
+        error:
+          "You have already completed this task today.",
+
+        message:
+          "Please open the next available task.",
+
+        submission,
+
+        daily: {
+
+          completed:
+            todayCount,
+
+          limit:
+            dailyLimit,
+
+          remaining
+        }
+      },
+      400
+    );
+  }
+
+
+  /* =======================================================
+     PER TASK DAILY LIMIT
+  ======================================================= */
+
+  if (
+    Number(task.daily_limit || 0) > 0
+  ) {
+
+    const taskDailyCount =
+      await env.DB.prepare(`
+        SELECT COUNT(*) AS count
+        FROM task_submissions
+        WHERE user_id = ?
+          AND task_id = ?
+          AND created_at >= datetime(
+            'now',
+            '+6 hours',
+            'start of day',
+            '-6 hours'
+          )
+          AND created_at < datetime(
+            'now',
+            '+6 hours',
+            'start of day',
+            '+1 day',
+            '-6 hours'
+          )
+      `)
+        .bind(
+          user.id,
+          task.id
+        )
+        .first();
+
+    const taskCount =
+      Number(
+        taskDailyCount?.count || 0
+      );
+
+    if (
+      taskCount >=
+      Number(task.daily_limit)
+    ) {
+
+      return json(
+        {
+          success: false,
+
+          error:
+            "You have reached the daily limit for this task.",
+
+          message:
+            "Please open the next available task.",
+
+          task_daily_limit:
+            Number(
+              task.daily_limit
+            ),
+
+          completed:
+            taskCount
+        },
+        400
+      );
+    }
+  }
+
+
+  /* =======================================================
+     RETURN TASK
+  ======================================================= */
+
   return json({
+
     success: true,
 
     task: {
-      id: task.id,
+
+      id:
+        task.id,
 
       title:
         task.title,
@@ -1854,7 +2221,7 @@ async function singleTask(
 
       reward:
         Number(
-          membership.task_reward
+          membership.task_reward || 0
         ),
 
       task_base_reward:
@@ -1880,17 +2247,16 @@ async function singleTask(
     },
 
     membership: {
+
       plan_name:
         membership.plan_name,
 
       task_limit:
-        Number(
-          membership.task_limit
-        ),
+        dailyLimit,
 
       task_reward:
         Number(
-          membership.task_reward
+          membership.task_reward || 0
         ),
 
       expires_at:
@@ -1898,26 +2264,18 @@ async function singleTask(
     },
 
     daily: {
+
       completed:
         todayCount,
 
       limit:
-        Number(
-          membership.task_limit
-        ),
+        dailyLimit,
 
-      remaining:
-        Math.max(
-          0,
-          Number(
-            membership.task_limit
-          ) -
-          todayCount
-        )
+      remaining
     },
 
     submission:
-      submission || null
+      null
   });
 }
 
@@ -2036,6 +2394,9 @@ async function submitTask(
         error:
           "You have reached your daily task limit.",
 
+        message:
+          "Next tasks are available tomorrow.",
+
         daily_limit:
           dailyLimit,
 
@@ -2136,6 +2497,9 @@ async function submitTask(
 
         error:
           "You have already submitted this task today.",
+
+        message:
+          "Please open the next available task.",
 
         submission:
           existingSubmission
@@ -2251,21 +2615,11 @@ async function submitTask(
 
   /* =======================================================
      AUTO APPROVAL + WALLET CREDIT
-     
-     The task is immediately created as APPROVED.
-     
-     No admin approval is required.
-     
-     The reward is credited in the same D1 batch.
   ======================================================= */
 
   try {
 
     await env.DB.batch([
-
-      /* ---------------------------------------------------
-         MAKE SURE WALLET EXISTS
-      --------------------------------------------------- */
 
       env.DB.prepare(`
         INSERT OR IGNORE INTO wallets (
@@ -2281,11 +2635,6 @@ async function submitTask(
           user.id,
           createdAt
         ),
-
-
-      /* ---------------------------------------------------
-         CREATE AUTO-APPROVED SUBMISSION
-      --------------------------------------------------- */
 
       env.DB.prepare(`
         INSERT INTO task_submissions (
@@ -2323,11 +2672,6 @@ async function submitTask(
           createdAt
         ),
 
-
-      /* ---------------------------------------------------
-         CREDIT REWARD
-      --------------------------------------------------- */
-
       env.DB.prepare(`
         UPDATE wallets
         SET
@@ -2342,11 +2686,6 @@ async function submitTask(
           createdAt,
           user.id
         ),
-
-
-      /* ---------------------------------------------------
-         WALLET TRANSACTION
-      --------------------------------------------------- */
 
       env.DB.prepare(`
         INSERT INTO wallet_transactions (
@@ -2445,7 +2784,9 @@ async function submitTask(
     success: true,
 
     message:
-      "Task completed successfully. Reward has been credited to your wallet.",
+      remaining > 0
+        ? "Task completed successfully. Reward has been credited to your wallet. Your next task is now available."
+        : "Task completed successfully. Reward has been credited to your wallet. Next tasks are available tomorrow.",
 
     submission: {
 
