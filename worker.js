@@ -1,6 +1,7 @@
 const SESSION_COOKIE = "pureearnx_session";
 const SESSION_MAX_AGE = 60 * 60 * 24 * 7;
 
+
 /* =========================================================
    RESPONSE HELPERS
 ========================================================= */
@@ -165,7 +166,7 @@ function getCookie(request, name) {
 
 
 /* =========================================================
-   DATABASE
+   DATABASE SETUP
 ========================================================= */
 
 async function ensureAuthTables(env) {
@@ -314,9 +315,7 @@ async function register(
     String(body.password || "");
 
   const confirmPassword =
-    String(
-      body.confirm_password || ""
-    );
+    String(body.confirm_password || "");
 
   const referralId =
     normalizeMobile(
@@ -363,15 +362,30 @@ async function register(
   }
 
 
-  const existing =
-    await env.DB.prepare(`
-      SELECT id
-      FROM users
-      WHERE id = ?
-      LIMIT 1
-    `)
-      .bind(mobile)
-      .first();
+  /* CHECK EXISTING USER */
+
+  let existing;
+
+  try {
+
+    existing =
+      await env.DB.prepare(`
+        SELECT id
+        FROM users
+        WHERE id = ?
+        LIMIT 1
+      `)
+        .bind(mobile)
+        .first();
+
+  } catch (error) {
+
+    throw new Error(
+      "USER CHECK FAILED: " +
+      error.message
+    );
+  }
+
 
   if (existing) {
 
@@ -385,6 +399,8 @@ async function register(
     );
   }
 
+
+  /* REFERRAL */
 
   let referrer = null;
 
@@ -404,16 +420,26 @@ async function register(
     }
 
 
-    referrer =
-      await env.DB.prepare(`
-        SELECT id, mobile
-        FROM users
-        WHERE id = ?
-          AND status = 'active'
-        LIMIT 1
-      `)
-        .bind(referralId)
-        .first();
+    try {
+
+      referrer =
+        await env.DB.prepare(`
+          SELECT id, mobile
+          FROM users
+          WHERE id = ?
+            AND status = 'active'
+          LIMIT 1
+        `)
+          .bind(referralId)
+          .first();
+
+    } catch (error) {
+
+      throw new Error(
+        "REFERRAL CHECK FAILED: " +
+        error.message
+      );
+    }
 
 
     if (!referrer) {
@@ -430,6 +456,8 @@ async function register(
   }
 
 
+  /* PASSWORD */
+
   const passwordData =
     await hashPassword(password);
 
@@ -439,70 +467,106 @@ async function register(
   const userId = mobile;
 
 
-  await env.DB.prepare(`
-    INSERT INTO users (
-      id,
-      mobile,
-      password_hash,
-      referral_id,
-      referred_by,
-      status,
-      created_at,
-      updated_at
-    )
-    VALUES (?, ?, ?, ?, ?, 'active', ?, ?)
-  `)
-    .bind(
-      userId,
-      mobile,
-      `${passwordData.salt}:${passwordData.hash}`,
-      referralId || null,
-      referrer
-        ? referrer.id
-        : null,
-      now,
-      now
-    )
-    .run();
+  /* CREATE USER */
 
-
-  await env.DB.prepare(`
-    INSERT INTO wallets (
-      user_id,
-      balance,
-      total_earned,
-      total_withdrawn,
-      updated_at
-    )
-    VALUES (?, 0, 0, 0, ?)
-  `)
-    .bind(
-      userId,
-      now
-    )
-    .run();
-
-
-  if (referrer) {
+  try {
 
     await env.DB.prepare(`
-      INSERT INTO referrals (
+      INSERT INTO users (
         id,
-        referrer_id,
-        referred_user_id,
-        generation,
+        mobile,
+        password_hash,
+        referral_id,
+        referred_by,
         status,
-        created_at
+        created_at,
+        updated_at
       )
-      VALUES (?, ?, ?, 1, 'pending', ?)
+      VALUES (?, ?, ?, ?, ?, 'active', ?, ?)
     `)
       .bind(
-        randomId("ref_"),
-        referrer.id,
+        userId,
+        mobile,
+        `${passwordData.salt}:${passwordData.hash}`,
+        referralId || null,
+        referrer
+          ? referrer.id
+          : null,
+        now,
+        now
+      )
+      .run();
+
+  } catch (error) {
+
+    throw new Error(
+      "USER CREATION FAILED: " +
+      error.message
+    );
+  }
+
+
+  /* CREATE WALLET */
+
+  try {
+
+    await env.DB.prepare(`
+      INSERT INTO wallets (
+        user_id,
+        balance,
+        total_earned,
+        total_withdrawn,
+        updated_at
+      )
+      VALUES (?, 0, 0, 0, ?)
+    `)
+      .bind(
         userId,
         now
       )
       .run();
+
+  } catch (error) {
+
+    throw new Error(
+      "WALLET CREATION FAILED: " +
+      error.message
+    );
+  }
+
+
+  /* CREATE REFERRAL */
+
+  if (referrer) {
+
+    try {
+
+      await env.DB.prepare(`
+        INSERT INTO referrals (
+          id,
+          referrer_id,
+          referred_user_id,
+          generation,
+          status,
+          created_at
+        )
+        VALUES (?, ?, ?, 1, 'pending', ?)
+      `)
+        .bind(
+          randomId("ref_"),
+          referrer.id,
+          userId,
+          now
+        )
+        .run();
+
+    } catch (error) {
+
+      throw new Error(
+        "REFERRAL CREATION FAILED: " +
+        error.message
+      );
+    }
   }
 
 
@@ -549,15 +613,27 @@ async function login(
     String(body.password || "");
 
 
-  const user =
-    await env.DB.prepare(`
-      SELECT *
-      FROM users
-      WHERE id = ?
-      LIMIT 1
-    `)
-      .bind(mobile)
-      .first();
+  let user;
+
+  try {
+
+    user =
+      await env.DB.prepare(`
+        SELECT *
+        FROM users
+        WHERE id = ?
+        LIMIT 1
+      `)
+        .bind(mobile)
+        .first();
+
+  } catch (error) {
+
+    throw new Error(
+      "LOGIN USER LOOKUP FAILED: " +
+      error.message
+    );
+  }
 
 
   if (!user) {
@@ -641,11 +717,23 @@ async function login(
   }
 
 
-  const session =
-    await createSession(
-      env,
-      user.id
+  let session;
+
+  try {
+
+    session =
+      await createSession(
+        env,
+        user.id
+      );
+
+  } catch (error) {
+
+    throw new Error(
+      "SESSION CREATION FAILED: " +
+      error.message
     );
+  }
 
 
   return json(
@@ -675,7 +763,7 @@ async function login(
 
 
 /* =========================================================
-   ME
+   CURRENT USER
 ========================================================= */
 
 async function me(
@@ -695,7 +783,8 @@ async function me(
       {
         success: false,
         authenticated: false,
-        error: "Not logged in"
+        error:
+          "Not logged in"
       },
       401
     );
@@ -757,7 +846,7 @@ async function logout(
 
 
 /* =========================================================
-   PUREEARNX LOGIN / REGISTER PAGE
+   PUREEARNX CUSTOMER PAGE
 ========================================================= */
 
 function appPage() {
@@ -781,7 +870,7 @@ return `<!doctype html>
 >
 
 <title>
-PUREEARNX — Login & Register
+PUREEARNX
 </title>
 
 
@@ -790,7 +879,6 @@ PUREEARNX — Login & Register
 * {
   box-sizing: border-box;
 }
-
 
 body {
   margin: 0;
@@ -812,7 +900,6 @@ body {
   padding: 20px;
 }
 
-
 .page {
   width: 100%;
   max-width: 430px;
@@ -829,7 +916,6 @@ body {
   justify-content: center;
 }
 
-
 .card {
   width: 100%;
 
@@ -837,21 +923,18 @@ body {
 
   border-radius: 24px;
 
-  padding:
-    28px 22px;
+  padding: 28px 22px;
 
   box-shadow:
     0 15px 45px
     rgba(0,0,0,.09);
 }
 
-
 .brand {
   text-align: center;
 
   margin-bottom: 24px;
 }
-
 
 .logo {
   font-size: 32px;
@@ -863,7 +946,6 @@ body {
   color: #ff6a00;
 }
 
-
 .tagline {
   margin-top: 6px;
 
@@ -871,7 +953,6 @@ body {
 
   font-size: 14px;
 }
-
 
 .tabs {
   display: grid;
@@ -887,7 +968,6 @@ body {
 
   margin-bottom: 22px;
 }
-
 
 .tab {
   border: 0;
@@ -907,7 +987,6 @@ body {
   color: #777;
 }
 
-
 .tab.active {
   background: #fff;
 
@@ -918,21 +997,17 @@ body {
     rgba(0,0,0,.06);
 }
 
-
 .form {
   display: none;
 }
-
 
 .form.active {
   display: block;
 }
 
-
 .field {
   margin-bottom: 15px;
 }
-
 
 label {
   display: block;
@@ -945,7 +1020,6 @@ label {
 
   color: #444;
 }
-
 
 input {
   width: 100%;
@@ -964,7 +1038,6 @@ input {
   background: #fff;
 }
 
-
 input:focus {
   border-color: #ff6a00;
 
@@ -972,7 +1045,6 @@ input:focus {
     0 0 0 3px
     rgba(255,106,0,.10);
 }
-
 
 .btn {
   width: 100%;
@@ -996,13 +1068,11 @@ input:focus {
   margin-top: 5px;
 }
 
-
 .btn:disabled {
   opacity: .6;
 
   cursor: not-allowed;
 }
-
 
 .message {
   display: none;
@@ -1016,13 +1086,13 @@ input:focus {
   font-size: 13px;
 
   line-height: 1.5;
-}
 
+  word-break: break-word;
+}
 
 .message.show {
   display: block;
 }
-
 
 .message.error {
   background: #fff0f0;
@@ -1030,13 +1100,11 @@ input:focus {
   color: #b00020;
 }
 
-
 .message.success {
   background: #effaf2;
 
   color: #16753b;
 }
-
 
 .small {
   margin-top: 18px;
@@ -1078,7 +1146,6 @@ Earn • Refer • Grow
 
 <div class="tabs">
 
-
 <button
   type="button"
   class="tab active"
@@ -1087,7 +1154,6 @@ Earn • Refer • Grow
 Login
 </button>
 
-
 <button
   type="button"
   class="tab"
@@ -1095,7 +1161,6 @@ Login
 >
 Register
 </button>
-
 
 </div>
 
@@ -1112,7 +1177,6 @@ Register
   id="loginForm"
   class="form active"
 >
-
 
 <div class="field">
 
@@ -1158,7 +1222,6 @@ Password
 Login
 </button>
 
-
 </form>
 
 
@@ -1168,7 +1231,6 @@ Login
   id="registerForm"
   class="form"
 >
-
 
 <div class="field">
 
@@ -1254,7 +1316,6 @@ Referral ID
 >
 Create Account
 </button>
-
 
 </form>
 
@@ -1384,7 +1445,9 @@ registerTab.addEventListener(
 );
 
 
-/* LOGIN */
+/* =====================================================
+   LOGIN
+===================================================== */
 
 loginForm.addEventListener(
   "submit",
@@ -1410,7 +1473,8 @@ loginForm.addEventListener(
       .value;
 
 
-    loginButton.disabled = true;
+    loginButton.disabled =
+      true;
 
     loginButton.textContent =
       "Logging in...";
@@ -1429,7 +1493,8 @@ loginForm.addEventListener(
                 "application/json"
             },
 
-            credentials: "include",
+            credentials:
+              "include",
 
             body:
               JSON.stringify({
@@ -1450,6 +1515,7 @@ loginForm.addEventListener(
       ) {
 
         showMessage(
+          data.detail ||
           data.error ||
           "Login failed"
         );
@@ -1467,6 +1533,7 @@ loginForm.addEventListener(
     } catch (error) {
 
       showMessage(
+        error.message ||
         "Unable to connect to PUREEARNX."
       );
 
@@ -1483,7 +1550,9 @@ loginForm.addEventListener(
 );
 
 
-/* REGISTER */
+/* =====================================================
+   REGISTER
+===================================================== */
 
 registerForm.addEventListener(
   "submit",
@@ -1561,7 +1630,8 @@ registerForm.addEventListener(
                 "application/json"
             },
 
-            credentials: "include",
+            credentials:
+              "include",
 
             body:
               JSON.stringify({
@@ -1591,6 +1661,7 @@ registerForm.addEventListener(
       ) {
 
         showMessage(
+          data.detail ||
           data.error ||
           "Registration failed"
         );
@@ -1627,6 +1698,7 @@ registerForm.addEventListener(
     } catch (error) {
 
       showMessage(
+        error.message ||
         "Unable to connect to PUREEARNX."
       );
 
@@ -1652,7 +1724,7 @@ registerForm.addEventListener(
 
 
 /* =========================================================
-   MAIN ROUTER
+   ROUTER
 ========================================================= */
 
 async function handleRequest(
@@ -1678,7 +1750,18 @@ async function handleRequest(
   }
 
 
-  await ensureAuthTables(env);
+  /*
+    Do not let database initialization
+    prevent the public page from opening.
+  */
+
+  if (
+    env &&
+    env.DB
+  ) {
+
+    await ensureAuthTables(env);
+  }
 
 
   const url =
@@ -1688,7 +1771,9 @@ async function handleRequest(
     url.pathname;
 
 
-  /* MAIN WEBSITE */
+  /* =====================================================
+     CUSTOMER PAGE
+  ===================================================== */
 
   if (
     path === "/" ||
@@ -1702,7 +1787,9 @@ async function handleRequest(
   }
 
 
-  /* API STATUS */
+  /* =====================================================
+     API
+  ===================================================== */
 
   if (
     path === "/api" ||
@@ -1711,9 +1798,12 @@ async function handleRequest(
 
     return json({
       success: true,
-      service: "PUREEARNX API",
-      database: true,
-      status: "online"
+      service:
+        "PUREEARNX API",
+      database:
+        !!env.DB,
+      status:
+        "online"
     });
   }
 
@@ -1724,17 +1814,23 @@ async function handleRequest(
 
     return json({
       success: true,
-      service: "PUREEARNX",
-      database: true,
-      status: "online"
+      service:
+        "PUREEARNX",
+      database:
+        !!env.DB,
+      status:
+        "online"
     });
   }
 
 
-  /* AUTH */
+  /* =====================================================
+     AUTH REGISTER
+  ===================================================== */
 
   if (
-    path === "/api/auth/register" &&
+    path ===
+      "/api/auth/register" &&
     request.method === "POST"
   ) {
 
@@ -1745,8 +1841,13 @@ async function handleRequest(
   }
 
 
+  /* =====================================================
+     AUTH LOGIN
+  ===================================================== */
+
   if (
-    path === "/api/auth/login" &&
+    path ===
+      "/api/auth/login" &&
     request.method === "POST"
   ) {
 
@@ -1757,8 +1858,13 @@ async function handleRequest(
   }
 
 
+  /* =====================================================
+     AUTH ME
+  ===================================================== */
+
   if (
-    path === "/api/auth/me" &&
+    path ===
+      "/api/auth/me" &&
     request.method === "GET"
   ) {
 
@@ -1769,8 +1875,13 @@ async function handleRequest(
   }
 
 
+  /* =====================================================
+     AUTH LOGOUT
+  ===================================================== */
+
   if (
-    path === "/api/auth/logout" &&
+    path ===
+      "/api/auth/logout" &&
     request.method === "POST"
   ) {
 
@@ -1781,12 +1892,15 @@ async function handleRequest(
   }
 
 
-  /* UNKNOWN ROUTE */
+  /* =====================================================
+     404
+  ===================================================== */
 
   return json(
     {
       success: false,
-      error: "Route not found"
+      error:
+        "Route not found"
     },
     404
   );
@@ -1794,7 +1908,7 @@ async function handleRequest(
 
 
 /* =========================================================
-   CLOUDFLARE WORKER
+   WORKER ENTRY
 ========================================================= */
 
 export default {
@@ -1813,7 +1927,10 @@ export default {
 
     } catch (error) {
 
-      console.error(error);
+      console.error(
+        "PUREEARNX ERROR:",
+        error
+      );
 
       return json(
         {
@@ -1821,7 +1938,10 @@ export default {
           error:
             "Internal server error",
           detail:
-            error.message
+            String(
+              error?.message ||
+              error
+            )
         },
         500
       );
