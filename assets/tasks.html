@@ -2,12 +2,21 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0b3b35">
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1, viewport-fit=cover"
+  >
+  <meta
+    name="theme-color"
+    content="#0b3b35"
+  >
 
   <title>Tasks — PUREEARNX</title>
 
-  <link rel="stylesheet" href="/css/style.css">
+  <link
+    rel="stylesheet"
+    href="/css/style.css"
+  >
 </head>
 
 <body>
@@ -17,25 +26,47 @@
     <header class="dashboard-header">
 
       <div>
-        <div class="brand">PUREEARNX</div>
-        <div class="welcome" id="welcomeText">
+
+        <div class="brand">
+          PUREEARNX
+        </div>
+
+        <div
+          class="welcome"
+          id="welcomeText"
+        >
           Tasks
         </div>
+
       </div>
 
-      <a href="/dashboard.html" class="logout-btn">
+
+      <a
+        href="/dashboard.html"
+        class="logout-btn"
+      >
         Back
       </a>
 
     </header>
 
 
-    <section id="loadingBox" class="loading-box">
+    <section
+      id="loadingBox"
+      class="loading-box"
+    >
       Loading tasks...
     </section>
 
 
-    <section id="tasksContent" class="dashboard-content hidden">
+    <section
+      id="tasksContent"
+      class="dashboard-content hidden"
+    >
+
+      <!-- =================================================
+           TODAY'S SUMMARY
+      ================================================== -->
 
       <div class="section-card">
 
@@ -43,27 +74,55 @@
           Today's Task Summary
         </div>
 
+
         <div class="task-summary">
 
           <div>
-            <strong id="completed">0</strong>
-            <span>Completed</span>
+
+            <strong id="completed">
+              0
+            </strong>
+
+            <span>
+              Completed
+            </span>
+
           </div>
 
-          <div>
-            <strong id="remaining">0</strong>
-            <span>Remaining</span>
-          </div>
 
           <div>
-            <strong id="limit">0</strong>
-            <span>Daily Limit</span>
+
+            <strong id="remaining">
+              0
+            </strong>
+
+            <span>
+              Remaining
+            </span>
+
+          </div>
+
+
+          <div>
+
+            <strong id="limit">
+              0
+            </strong>
+
+            <span>
+              Daily Limit
+            </span>
+
           </div>
 
         </div>
 
       </div>
 
+
+      <!-- =================================================
+           VIP MEMBERSHIP
+      ================================================== -->
 
       <div class="section-card">
 
@@ -78,11 +137,16 @@
       </div>
 
 
+      <!-- =================================================
+           AVAILABLE TASK
+      ================================================== -->
+
       <div class="section-card">
 
         <div class="section-title">
-          Available Tasks
+          Available Task
         </div>
+
 
         <div id="tasksList">
 
@@ -95,9 +159,16 @@
       </div>
 
 
+      <!-- =================================================
+           BACK
+      ================================================== -->
+
       <div class="section-card">
 
-        <a href="/dashboard.html" class="primary-btn">
+        <a
+          href="/dashboard.html"
+          class="primary-btn"
+        >
           ← Back to Dashboard
         </a>
 
@@ -106,7 +177,14 @@
     </section>
 
 
-    <section id="errorBox" class="error-box hidden">
+    <!-- ===================================================
+         ERROR
+    ==================================================== -->
+
+    <section
+      id="errorBox"
+      class="error-box hidden"
+    >
 
       <strong>
         Unable to load tasks.
@@ -116,7 +194,10 @@
         Please login again.
       </p>
 
-      <a href="/" class="primary-btn">
+      <a
+        href="/"
+        class="primary-btn"
+      >
         Go to Login
       </a>
 
@@ -129,66 +210,176 @@
 
     (function () {
 
+      "use strict";
+
+
       const loadingBox =
-        document.getElementById("loadingBox");
+        document.getElementById(
+          "loadingBox"
+        );
+
 
       const tasksContent =
-        document.getElementById("tasksContent");
+        document.getElementById(
+          "tasksContent"
+        );
+
 
       const errorBox =
-        document.getElementById("errorBox");
+        document.getElementById(
+          "errorBox"
+        );
+
 
       const errorText =
-        document.getElementById("errorText");
+        document.getElementById(
+          "errorText"
+        );
+
 
       const tasksList =
-        document.getElementById("tasksList");
+        document.getElementById(
+          "tasksList"
+        );
 
+
+      const completedElement =
+        document.getElementById(
+          "completed"
+        );
+
+
+      const remainingElement =
+        document.getElementById(
+          "remaining"
+        );
+
+
+      const limitElement =
+        document.getElementById(
+          "limit"
+        );
+
+
+      const membershipBox =
+        document.getElementById(
+          "membershipBox"
+        );
+
+
+      /* ===================================================
+         MONEY
+      =================================================== */
 
       function money(value) {
 
-        return "৳" + Number(value || 0).toFixed(2);
+        return (
+          "৳" +
+          Number(
+            value || 0
+          ).toFixed(2)
+        );
 
       }
 
+
+      /* ===================================================
+         ESCAPE HTML
+      =================================================== */
 
       function escapeHTML(value) {
 
-        return String(value || "")
-          .replace(/&/g, "&amp;")
-          .replace(/</g, "&lt;")
-          .replace(/>/g, "&gt;")
-          .replace(/"/g, "&quot;")
-          .replace(/'/g, "&#039;");
+        return String(
+          value ?? ""
+        )
+          .replace(
+            /&/g,
+            "&amp;"
+          )
+          .replace(
+            /</g,
+            "&lt;"
+          )
+          .replace(
+            />/g,
+            "&gt;"
+          )
+          .replace(
+            /"/g,
+            "&quot;"
+          )
+          .replace(
+            /'/g,
+            "&#039;"
+          );
 
       }
 
 
-      function showError(message) {
+      /* ===================================================
+         ERROR
+      =================================================== */
 
-        loadingBox.classList.add("hidden");
+      function showError(
+        message
+      ) {
 
-        tasksContent.classList.add("hidden");
+        loadingBox.classList.add(
+          "hidden"
+        );
 
-        errorBox.classList.remove("hidden");
+        tasksContent.classList.add(
+          "hidden"
+        );
+
+        errorBox.classList.remove(
+          "hidden"
+        );
 
         errorText.textContent =
-          message || "Please login again.";
+          message ||
+          "Please login again.";
 
       }
 
 
-      async function api(url, options = {}) {
+      /* ===================================================
+         API
+      =================================================== */
+
+      async function api(
+        url,
+        options = {}
+      ) {
 
         const response =
-          await fetch(url, {
-            credentials: "include",
-            cache: "no-store",
-            ...options
-          });
+          await fetch(
+            url,
+            {
+              credentials:
+                "include",
 
-        const data =
-          await response.json();
+              cache:
+                "no-store",
+
+              ...options
+            }
+          );
+
+
+        let data = {};
+
+        try {
+
+          data =
+            await response.json();
+
+        } catch {
+
+          data = {};
+
+        }
+
 
         return {
           response,
@@ -198,76 +389,161 @@
       }
 
 
-      function renderTasks(tasks) {
+      /* ===================================================
+         RENDER TASKS
+      =================================================== */
 
-        if (!Array.isArray(tasks) || tasks.length === 0) {
+      function renderTasks(
+        tasks,
+        daily,
+        message
+      ) {
+
+        /*
+         * Daily limit reached.
+         */
+
+        if (
+          Number(
+            daily?.remaining || 0
+          ) <= 0
+        ) {
 
           tasksList.innerHTML = `
+
             <div class="section-card">
-              <strong>No Tasks Available</strong>
+
+              <strong>
+                No More Tasks Today
+              </strong>
+
               <p>
-                There are no active tasks available for you right now.
+                Next tasks are available tomorrow.
               </p>
+
             </div>
+
           `;
 
           return;
-
         }
 
 
-        tasksList.innerHTML =
-          tasks.map(function (task) {
+        /*
+         * No task returned by API.
+         */
 
-            const title =
-              escapeHTML(task.title);
+        if (
+          !Array.isArray(tasks) ||
+          tasks.length === 0
+        ) {
 
-            const description =
-              escapeHTML(task.description);
+          tasksList.innerHTML = `
 
-            const reward =
-              money(task.reward);
+            <div class="section-card">
 
-            const taskId =
-              encodeURIComponent(task.id);
+              <strong>
+                No Task Available
+              </strong>
 
-            return `
-              <div class="section-card">
+              <p>
+                ${
+                  escapeHTML(
+                    message ||
+                    "No task is available right now."
+                  )
+                }
+              </p>
 
-                <div class="section-title">
-                  ${title}
-                </div>
+            </div>
 
-                <p>
-                  ${description}
-                </p>
+          `;
 
-                <p>
-                  <strong>Reward:</strong>
-                  ${reward}
-                </p>
+          return;
+        }
 
-                <a
-                  href="/task.html?id=${taskId}"
-                  class="primary-btn"
-                >
-                  Open Task
-                </a>
 
-              </div>
-            `;
+        /*
+         * Show only the next task.
+         */
 
-          }).join("");
+        const task =
+          tasks[0];
+
+
+        const title =
+          escapeHTML(
+            task.title
+          );
+
+
+        const description =
+          escapeHTML(
+            task.description
+          );
+
+
+        const reward =
+          money(
+            task.reward
+          );
+
+
+        const taskId =
+          encodeURIComponent(
+            task.id
+          );
+
+
+        tasksList.innerHTML = `
+
+          <div class="section-card">
+
+            <div class="section-title">
+              ${title}
+            </div>
+
+
+            <p>
+              ${description}
+            </p>
+
+
+            <p>
+              <strong>
+                Reward:
+              </strong>
+
+              ${reward}
+            </p>
+
+
+            <a
+              href="/task.html?id=${taskId}"
+              class="primary-btn"
+            >
+              Open Task
+            </a>
+
+          </div>
+
+        `;
 
       }
 
+
+      /* ===================================================
+         LOAD TASKS
+      =================================================== */
 
       async function loadTasks() {
 
         try {
 
           const result =
-            await api("/api/tasks");
+            await api(
+              "/api/tasks"
+            );
 
 
           if (
@@ -281,7 +557,6 @@
             );
 
             return;
-
           }
 
 
@@ -289,75 +564,141 @@
             result.data;
 
 
-          if (data.membership) {
+          /* =================================================
+             MEMBERSHIP
+          ================================================= */
 
-            document.getElementById("membershipBox")
-              .innerHTML = `
+          if (
+            data.membership
+          ) {
 
-                <strong>
-                  ${escapeHTML(
+            membershipBox.innerHTML = `
+
+              <strong>
+                ${
+                  escapeHTML(
                     data.membership.plan_name ||
                     "VIP Membership"
-                  )}
-                </strong>
+                  )
+                }
+              </strong>
 
-                <p>
-                  Daily task limit:
-                  ${Number(
-                    data.membership.task_limit || 0
-                  )}
-                </p>
 
-                <p>
-                  Task reward:
-                  ${money(
-                    data.membership.task_reward || 0
-                  )}
-                </p>
+              <p>
+                Daily task limit:
+                ${
+                  Number(
+                    data.membership.task_limit ||
+                    0
+                  )
+                }
+              </p>
 
-              `;
+
+              <p>
+                Task reward:
+                ${
+                  money(
+                    data.membership.task_reward ||
+                    0
+                  )
+                }
+              </p>
+
+            `;
 
           } else {
 
-            document.getElementById("membershipBox")
-              .innerHTML = `
-                <strong>No Active VIP Membership</strong>
-                <p>
-                  Activate a VIP membership to access tasks.
-                </p>
-              `;
+            membershipBox.innerHTML = `
+
+              <strong>
+                No Active VIP Membership
+              </strong>
+
+
+              <p>
+                Activate a VIP membership
+                to access tasks.
+              </p>
+
+            `;
 
           }
 
 
-          const summary =
-            data.summary || {};
+          /* =================================================
+             DAILY SUMMARY
 
-          document.getElementById("completed")
-            .textContent =
-              Number(summary.completed || 0);
+             IMPORTANT:
+             Worker returns "daily",
+             NOT "summary".
+          ================================================= */
 
-          document.getElementById("remaining")
-            .textContent =
-              Number(summary.remaining || 0);
-
-          document.getElementById("limit")
-            .textContent =
-              Number(summary.limit || 0);
+          const daily =
+            data.daily || {};
 
 
-          renderTasks(data.tasks || []);
+          const completed =
+            Number(
+              daily.completed || 0
+            );
 
 
-          loadingBox.classList.add("hidden");
+          const remaining =
+            Number(
+              daily.remaining || 0
+            );
 
-          tasksContent.classList.remove("hidden");
+
+          const limit =
+            Number(
+              daily.limit || 0
+            );
+
+
+          completedElement.textContent =
+            completed;
+
+
+          remainingElement.textContent =
+            remaining;
+
+
+          limitElement.textContent =
+            limit;
+
+
+          /* =================================================
+             TASKS
+          ================================================= */
+
+          renderTasks(
+            data.tasks || [],
+            daily,
+            data.message || ""
+          );
+
+
+          /* =================================================
+             SHOW PAGE
+          ================================================= */
+
+          loadingBox.classList.add(
+            "hidden"
+          );
+
+
+          tasksContent.classList.remove(
+            "hidden"
+          );
 
         }
 
         catch (error) {
 
-          console.error(error);
+          console.error(
+            error
+          );
 
           showError(
             "Unable to connect to the server."
