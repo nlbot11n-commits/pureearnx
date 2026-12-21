@@ -1410,13 +1410,13 @@ async function getTodayTaskCount(
       SELECT COUNT(*) AS count
       FROM task_submissions
       WHERE user_id = ?
-        AND created_at >= datetime(
+        AND datetime(created_at) >= datetime(
           'now',
           '+6 hours',
           'start of day',
           '-6 hours'
         )
-        AND created_at < datetime(
+        AND datetime(created_at) < datetime(
           'now',
           '+6 hours',
           'start of day',
@@ -1518,13 +1518,13 @@ async function getTaskSubmissionToday(
     FROM task_submissions
     WHERE user_id = ?
       AND task_id = ?
-      AND created_at >= datetime(
+      AND datetime(created_at) >= datetime(
         'now',
         '+6 hours',
         'start of day',
         '-6 hours'
       )
-      AND created_at < datetime(
+      AND datetime(created_at) < datetime(
         'now',
         '+6 hours',
         'start of day',
@@ -1755,13 +1755,13 @@ async function listTasks(
           FROM task_submissions
           WHERE user_id = ?
             AND task_id = ?
-            AND created_at >= datetime(
+            AND datetime(created_at) >= datetime(
               'now',
               '+6 hours',
               'start of day',
               '-6 hours'
             )
-            AND created_at < datetime(
+            AND datetime(created_at) < datetime(
               'now',
               '+6 hours',
               'start of day',
@@ -2140,13 +2140,13 @@ async function singleTask(
         FROM task_submissions
         WHERE user_id = ?
           AND task_id = ?
-          AND created_at >= datetime(
+          AND datetime(created_at) >= datetime(
             'now',
             '+6 hours',
             'start of day',
             '-6 hours'
           )
-          AND created_at < datetime(
+          AND datetime(created_at) < datetime(
             'now',
             '+6 hours',
             'start of day',
@@ -2425,13 +2425,13 @@ async function submitTask(
         FROM task_submissions
         WHERE user_id = ?
           AND task_id = ?
-          AND created_at >= datetime(
+          AND datetime(created_at) >= datetime(
             'now',
             '+6 hours',
             'start of day',
             '-6 hours'
           )
-          AND created_at < datetime(
+          AND datetime(created_at) < datetime(
             'now',
             '+6 hours',
             'start of day',
