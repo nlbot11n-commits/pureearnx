@@ -1400,6 +1400,22 @@ async function activateFreeVipForTesting(
    TASK HELPERS
 ========================================================= */
 
+/*
+  DAILY TASK COUNT
+
+  IMPORTANT:
+  This counts EVERY task submission created today,
+  regardless of whether it is pending, approved, or rejected.
+
+  Therefore:
+
+  0 submissions = 2 remaining
+  1 submission  = 1 remaining
+  2 submissions = 0 remaining
+
+  This matches the VIP daily submission rule.
+*/
+
 async function getTodayTaskCount(
   env,
   userId
@@ -1423,7 +1439,6 @@ async function getTodayTaskCount(
           '+1 day',
           '-6 hours'
         )
-        AND status IN ('pending', 'approved')
     `)
       .bind(userId)
       .first();
@@ -2032,6 +2047,11 @@ async function submitTask(
     Number(task.daily_limit || 0) > 0
   ) {
 
+    /*
+      Per-task daily limit also counts every
+      submission made today, regardless of status.
+    */
+
     const taskDailyCount =
       await env.DB.prepare(`
         SELECT COUNT(*) AS count
@@ -2051,7 +2071,6 @@ async function submitTask(
             '+1 day',
             '-6 hours'
           )
-          AND status IN ('pending', 'approved')
       `)
         .bind(
           user.id,
