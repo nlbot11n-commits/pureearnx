@@ -11,6 +11,7 @@
   ======================================================= */
 
   function money(value) {
+
     const number = Number(value || 0);
 
     return "৳" + number.toFixed(2);
@@ -18,6 +19,7 @@
 
 
   function escapeHTML(value) {
+
     return String(value ?? "")
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
@@ -33,17 +35,28 @@
 
     config.credentials = "include";
 
-    const response = await fetch(url, config);
+    const response =
+      await fetch(url, config);
 
     let data;
 
     try {
-      data = await response.json();
+
+      data =
+        await response.json();
+
     } catch (error) {
-      throw new Error("Invalid server response.");
+
+      throw new Error(
+        "Invalid server response."
+      );
     }
 
-    if (!response.ok || data.success === false) {
+    if (
+      !response.ok ||
+      data.success === false
+    ) {
+
       throw new Error(
         data.error ||
         data.message ||
@@ -112,7 +125,8 @@
     errorBox.classList.remove("hidden");
 
     errorText.textContent =
-      message || "Please login again.";
+      message ||
+      "Please login again.";
   }
 
 
@@ -122,13 +136,237 @@
 
   async function loadUser() {
 
-    const data = await api("/api/auth/me");
+    const data =
+      await api("/api/auth/me");
 
     if (!data.user) {
-      throw new Error("Authentication required.");
+
+      throw new Error(
+        "Authentication required."
+      );
     }
 
     return data.user;
+  }
+
+
+  /* =======================================================
+     ACTIVATE VIP
+  ======================================================= */
+
+  async function activateVIP(planId, button) {
+
+    if (!planId) {
+      return;
+    }
+
+    button.disabled = true;
+
+    button.textContent =
+      "Activating...";
+
+    try {
+
+      const data =
+        await api(
+          "/api/vip/activate-test",
+          {
+            method: "POST",
+
+            headers: {
+              "Content-Type":
+                "application/json"
+            },
+
+            body: JSON.stringify({
+              plan_id: planId
+            })
+          }
+        );
+
+
+      if (
+        data.success &&
+        data.membership
+      ) {
+
+        await loadVIP();
+
+        await loadTaskSummary();
+
+        return;
+      }
+
+
+      throw new Error(
+        data.error ||
+        "VIP activation failed."
+      );
+
+    } catch (error) {
+
+      alert(
+        error.message ||
+        "Unable to activate VIP."
+      );
+
+      button.disabled = false;
+
+      button.textContent =
+        "Activate VIP";
+    }
+  }
+
+
+  /* =======================================================
+     SHOW AVAILABLE VIP PLANS
+  ======================================================= */
+
+  function showVipPlans(plans) {
+
+    if (
+      !Array.isArray(plans) ||
+      plans.length === 0
+    ) {
+
+      vipBox.innerHTML =
+        '<div class="vip-inactive">' +
+        "No VIP packages are currently available." +
+        "</div>";
+
+      return;
+    }
+
+
+    let html = "";
+
+    html +=
+      '<div class="vip-plans">';
+
+
+    plans.forEach(function (plan) {
+
+      const planId =
+        escapeHTML(plan.id);
+
+      const planName =
+        escapeHTML(
+          plan.name ||
+          "VIP"
+        );
+
+      const price =
+        money(
+          plan.price
+        );
+
+      const taskLimit =
+        Number(
+          plan.task_limit || 0
+        );
+
+      const taskReward =
+        money(
+          plan.task_reward
+        );
+
+      const validity =
+        Number(
+          plan.validity_days || 0
+        );
+
+      const description =
+        escapeHTML(
+          plan.description ||
+          ""
+        );
+
+
+      html +=
+        '<div class="vip-plan-card">' +
+
+          '<div class="vip-name">' +
+            planName +
+          "</div>" +
+
+          '<div class="vip-price">' +
+            price +
+          "</div>" +
+
+          '<div class="vip-info">' +
+            "Daily tasks: " +
+            taskLimit +
+            "<br>" +
+
+            "Reward per task: " +
+            taskReward +
+            "<br>" +
+
+            "Validity: " +
+            validity +
+            " days" +
+          "</div>";
+
+
+      if (description) {
+
+        html +=
+          '<div class="vip-description">' +
+            description +
+          "</div>";
+      }
+
+
+      html +=
+        '<button ' +
+          'type="button" ' +
+          'class="primary-btn vip-activate-btn" ' +
+          'data-plan-id="' +
+            planId +
+          '"' +
+        '>' +
+          "Activate VIP" +
+        "</button>" +
+
+        "</div>";
+
+    });
+
+
+    html +=
+      "</div>";
+
+
+    vipBox.innerHTML =
+      html;
+
+
+    const buttons =
+      vipBox.querySelectorAll(
+        ".vip-activate-btn"
+      );
+
+
+    buttons.forEach(function (button) {
+
+      button.addEventListener(
+        "click",
+        function () {
+
+          const planId =
+            button.getAttribute(
+              "data-plan-id"
+            );
+
+          activateVIP(
+            planId,
+            button
+          );
+
+        }
+      );
+
+    });
   }
 
 
@@ -140,83 +378,130 @@
 
     try {
 
-      const data = await api("/api/vip/me");
+      /*
+       * First check whether the user
+       * already has an active membership.
+       */
 
-      if (!data.membership) {
+      const membershipData =
+        await api("/api/vip/me");
+
+
+      if (
+        membershipData.membership
+      ) {
+
+        const membership =
+          membershipData.membership;
+
+
+        const planName =
+          escapeHTML(
+            membership.plan_name ||
+            membership.name ||
+            "VIP"
+          );
+
+
+        const reward =
+          money(
+            membership.task_reward
+          );
+
+
+        const limit =
+          Number(
+            membership.task_limit || 0
+          );
+
+
+        const validity =
+          Number(
+            membership.validity_days || 0
+          );
+
+
+        let expiresText = "";
+
+
+        if (
+          membership.expires_at
+        ) {
+
+          expiresText =
+            "<br>Expires: " +
+            escapeHTML(
+              membership.expires_at
+            );
+        }
+
 
         vipBox.innerHTML =
-          '<div class="vip-inactive">' +
-          "No active VIP membership." +
+          '<div class="vip-active">' +
+
+            '<div class="vip-name">' +
+              planName +
+            "</div>" +
+
+            '<div class="vip-info">' +
+              "Daily tasks: " +
+              limit +
+              "<br>" +
+
+              "Reward per task: " +
+              reward +
+              "<br>" +
+
+              "Validity: " +
+              validity +
+              " days" +
+
+              expiresText +
+
+            "</div>" +
+
           "</div>";
 
-        return null;
+
+        return membership;
       }
 
 
-      const membership =
-        data.membership;
-
-
-      const planName =
-        escapeHTML(
-          membership.plan_name ||
-          membership.name ||
-          "VIP"
-        );
-
-
-      const reward =
-        money(
-          membership.task_reward
-        );
-
-
-      const limit =
-        Number(
-          membership.task_limit || 0
-        );
-
-
-      let expiresText = "";
-
-      if (membership.expires_at) {
-
-        expiresText =
-          "<br>Expires: " +
-          escapeHTML(
-            membership.expires_at
-          );
-      }
-
-
-      vipBox.innerHTML =
-        '<div class="vip-active">' +
-          '<div class="vip-name">' +
-            planName +
-          "</div>" +
-
-          '<div class="vip-info">' +
-            "Daily tasks: " +
-            limit +
-            "<br>" +
-
-            "Reward per task: " +
-            reward +
-
-            expiresText +
-
-          "</div>" +
-        "</div>";
-
-
-      return membership;
-
-    } catch (error) {
+      /*
+       * No active membership.
+       * Now load available VIP packages.
+       */
 
       vipBox.innerHTML =
         '<div class="vip-inactive">' +
-        "Unable to load VIP information." +
+        "Loading VIP packages..." +
         "</div>";
+
+
+      const plansData =
+        await api("/api/vip/plans");
+
+
+      showVipPlans(
+        plansData.plans || []
+      );
+
+
+      return null;
+
+    } catch (error) {
+
+      console.error(
+        "VIP error:",
+        error
+      );
+
+
+      vipBox.innerHTML =
+        '<div class="vip-inactive">' +
+        "Unable to load VIP packages." +
+        "</div>";
+
 
       return null;
     }
@@ -304,9 +589,7 @@
         await loadUser();
 
 
-      /*
-       * User information
-       */
+      /* USER */
 
       const mobile =
         user.mobile ||
@@ -320,9 +603,7 @@
           : "Welcome";
 
 
-      /*
-       * Wallet information
-       */
+      /* WALLET */
 
       balance.textContent =
         money(
@@ -342,29 +623,25 @@
         );
 
 
-      /*
-       * VIP
-       */
+      /* VIP */
 
       await loadVIP();
 
 
-      /*
-       * Tasks
-       */
+      /* TASKS */
 
       await loadTaskSummary();
 
 
-      /*
-       * Show dashboard
-       */
+      /* SHOW DASHBOARD */
 
       loadingBox.classList.add("hidden");
 
       errorBox.classList.add("hidden");
 
-      dashboardContent.classList.remove("hidden");
+      dashboardContent.classList.remove(
+        "hidden"
+      );
 
     } catch (error) {
 
@@ -372,6 +649,7 @@
         "Dashboard error:",
         error
       );
+
 
       showError(
         error.message ||
@@ -395,6 +673,7 @@
 
         logoutBtn.textContent =
           "Logging out...";
+
 
         try {
 
