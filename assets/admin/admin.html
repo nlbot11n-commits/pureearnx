@@ -1,1 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex,nofollow">
+  <title>PUREEARNX Admin Login</title>
+  <link rel="stylesheet" href="./admin.css">
+</head>
+<body class="admin-login-page">
+  <main class="login-wrap">
+    <section class="login-card">
+      <div class="brand">
+        <div class="brand-mark">P</div>
+        <div>
+          <h1>PUREEARNX</h1>
+          <p>Admin Control Panel</p>
+        </div>
+      </div>
 
+      <div class="login-heading">
+        <h2>Welcome back</h2>
+        <p>Sign in to manage PUREEARNX.</p>
+      </div>
+
+      <form id="adminLoginForm" autocomplete="on">
+        <label for="username">Username</label>
+        <input id="username" name="username" type="text" autocomplete="username" required>
+
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+
+        <button id="loginBtn" type="submit">Sign In</button>
+        <div id="loginMessage" class="form-message" role="alert"></div>
+      </form>
+    </section>
+  </main>
+
+  <script src="./admin.js"></script>
+  <script>
+    if (window.PureEarnXAdmin) {
+      window.PureEarnXAdmin.initLogin();
+    }
+  </script>
+</body>
+</html>

@@ -1,1 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex,nofollow">
+  <title>PUREEARNX Admin Dashboard</title>
+  <link rel="stylesheet" href="./admin.css">
+</head>
+<body class="admin-app">
+  <header class="topbar">
+    <div class="topbar-brand">
+      <div class="brand-mark small">P</div>
+      <div>
+        <strong>PUREEARNX</strong>
+        <span>Admin Panel</span>
+      </div>
+    </div>
 
+    <div class="topbar-actions">
+      <span id="adminName" class="admin-name">Checking session...</span>
+      <button id="logoutBtn" class="btn btn-outline">Logout</button>
+    </div>
+  </header>
+
+  <div class="admin-layout">
+    <aside class="sidebar" id="sidebar">
+      <nav>
+        <a class="nav-item active" href="#overview" data-section="overview">Overview</a>
+        <a class="nav-item" href="#submissions" data-section="submissions">Task Submissions</a>
+        <a class="nav-item disabled-nav" href="#users">Users <small>Coming next</small></a>
+        <a class="nav-item disabled-nav" href="#tasks">Tasks <small>Coming next</small></a>
+        <a class="nav-item disabled-nav" href="#withdrawals">Withdrawals <small>Coming next</small></a>
+        <a class="nav-item disabled-nav" href="#vip">VIP Plans <small>Coming next</small></a>
+        <a class="nav-item disabled-nav" href="#referrals">Referrals <small>Coming next</small></a>
+        <a class="nav-item disabled-nav" href="#business">Business Orders <small>Coming next</small></a>
+        <a class="nav-item disabled-nav" href="#support">Support <small>Coming next</small></a>
+        <a class="nav-item disabled-nav" href="#settings">Settings <small>Coming next</small></a>
+        <a class="nav-item disabled-nav" href="#logs">Admin Logs <small>Coming next</small></a>
+      </nav>
+    </aside>
+
+    <main class="content">
+      <section id="overviewSection" class="admin-section">
+        <div class="page-heading">
+          <div>
+            <p class="eyebrow">CONTROL CENTER</p>
+            <h1>Dashboard Overview</h1>
+            <p>Manage the current PUREEARNX admin operations from one place.</p>
+          </div>
+          <button id="refreshBtn" class="btn btn-primary">Refresh</button>
+        </div>
+
+        <div class="stat-grid">
+          <article class="stat-card">
+            <span>Pending Task Proofs</span>
+            <strong id="pendingCount">0</strong>
+          </article>
+          <article class="stat-card">
+            <span>Admin Status</span>
+            <strong id="adminStatus">Checking</strong>
+          </article>
+          <article class="stat-card">
+            <span>Current Module</span>
+            <strong>Admin Panel</strong>
+          </article>
+        </div>
+
+        <div class="panel">
+          <div class="panel-heading">
+            <div>
+              <h2>Pending Task Submissions</h2>
+              <p>Review customer task proofs before approving or rejecting them.</p>
+            </div>
+            <button id="refreshSubmissionsBtn" class="btn btn-outline">Refresh</button>
+          </div>
+          <div id="submissionsOverview" class="submission-list"></div>
+        </div>
+      </section>
+
+      <section id="submissionsSection" class="admin-section hidden">
+        <div class="page-heading">
+          <div>
+            <p class="eyebrow">TASK REVIEW</p>
+            <h1>Task Submissions</h1>
+            <p>Review pending customer submissions.</p>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div id="submissionsPage" class="submission-list"></div>
+        </div>
+      </section>
+
+      <section id="placeholderSection" class="admin-section hidden">
+        <div class="empty-state">
+          <div class="empty-icon">◆</div>
+          <h2>Module coming next</h2>
+          <p>This section is intentionally reserved. We will connect it to D1 through secure Worker APIs in the next stage.</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast" aria-live="polite"></div>
+  <script src="./admin.js"></script>
+  <script>
+    if (window.PureEarnXAdmin) {
+      window.PureEarnXAdmin.initDashboard();
+    }
+  </script>
+</body>
+</html>
