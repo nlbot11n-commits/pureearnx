@@ -1,0 +1,13 @@
+name = "pureearnx"
+
+main = "worker.js"
+
+compatibility_date = "2026-12-21"
+
+[vars]
+APP_NAME = "PUREEARNX"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "pureearnx-db"
+database_id = "f9e797c2-d6c1-47bc-9c16-a3591b51867f"
