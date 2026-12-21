@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b3b35">
+
+  <title>Profile — PUREEARNX</title>
+
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+
+<body>
+
+  <main class="dashboard-page">
+
+    <header class="dashboard-header">
+      <div>
+        <div class="brand">PUREEARNX</div>
+        <div class="welcome">My Profile</div>
+      </div>
+
+      <a href="/dashboard.html" class="logout-btn">
+        Back
+      </a>
+    </header>
+
+
+    <section id="loadingBox" class="loading-box">
+      Loading profile...
+    </section>
+
+
+    <section id="profileContent" class="dashboard-content hidden">
+
+      <div class="section-card">
+
+        <div class="section-title">
+          Account Information
+        </div>
+
+        <div class="profile-info">
+
+          <div class="profile-row">
+            <span>Mobile Number</span>
+            <strong id="mobile">—</strong>
+          </div>
+
+          <div class="profile-row">
+            <span>User ID</span>
+            <strong id="userId">—</strong>
+          </div>
+
+          <div class="profile-row">
+            <span>Account Status</span>
+            <strong id="status">—</strong>
+          </div>
+
+          <div class="profile-row">
+            <span>Joined</span>
+            <strong id="createdAt">—</strong>
+          </div>
+
+        </div>
+
+      </div>
+
+
+      <div class="section-card">
+
+        <div class="section-title">
+          Account Actions
+        </div>
+
+        <a href="/dashboard.html" class="primary-btn">
+          ← Back to Dashboard
+        </a>
+
+      </div>
+
+    </section>
+
+
+    <section id="errorBox" class="error-box hidden">
+
+      <strong>Unable to load profile.</strong>
+
+      <p id="errorText">
+        Please login again.
+      </p>
+
+      <a href="/" class="primary-btn">
+        Go to Login
+      </a>
+
+    </section>
+
+  </main>
+
+
+  <script>
+
+    (function () {
+
+      const loadingBox =
+        document.getElementById("loadingBox");
+
+      const profileContent =
+        document.getElementById("profileContent");
+
+      const errorBox =
+        document.getElementById("errorBox");
+
+      const errorText =
+        document.getElementById("errorText");
+
+
+      function showError(message) {
+
+        loadingBox.classList.add("hidden");
+
+        profileContent.classList.add("hidden");
+
+        errorBox.classList.remove("hidden");
+
+        errorText.textContent =
+          message || "Please login again.";
+
+      }
+
+
+      async function loadProfile() {
+
+        try {
+
+          const response =
+            await fetch("/api/auth/me", {
+              method: "GET",
+              credentials: "include",
+              cache: "no-store"
+            });
+
+
+          const data =
+            await response.json();
+
+
+          if (!response.ok || !data.success) {
+
+            showError(
+              data.error || "Authentication required."
+            );
+
+            return;
+
+          }
+
+
+          const user = data.user;
+
+
+          document.getElementById("mobile").textContent =
+            user.mobile || "—";
+
+
+          document.getElementById("userId").textContent =
+            user.id || "—";
+
+
+          document.getElementById("status").textContent =
+            user.status || "Active";
+
+
+          document.getElementById("createdAt").textContent =
+            user.created_at
+              ? new Date(user.created_at).toLocaleDateString()
+              : "—";
+
+
+          loadingBox.classList.add("hidden");
+
+          profileContent.classList.remove("hidden");
+
+        }
+
+        catch (error) {
+
+          console.error(error);
+
+          showError(
+            "Unable to connect to the server."
+          );
+
+        }
+
+      }
+
+
+      loadProfile();
+
+    })();
+
+  </script>
+
+</body>
+</html>
