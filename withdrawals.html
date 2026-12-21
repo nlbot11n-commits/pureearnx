@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b3b35">
+
+  <title>Withdraw — PUREEARNX</title>
+
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+
+<body>
+
+  <main class="dashboard-page">
+
+    <header class="dashboard-header">
+
+      <div>
+        <div class="brand">PUREEARNX</div>
+        <div class="welcome">Withdraw Money</div>
+      </div>
+
+      <a href="/dashboard.html" class="logout-btn">
+        Back
+      </a>
+
+    </header>
+
+
+    <section id="loadingBox" class="loading-box">
+      Loading withdrawal information...
+    </section>
+
+
+    <section id="withdrawalContent" class="dashboard-content hidden">
+
+      <div class="wallet-card">
+
+        <div class="card-label">
+          Available Balance
+        </div>
+
+        <div class="balance" id="balance">
+          ৳0.00
+        </div>
+
+      </div>
+
+
+      <div class="section-card">
+
+        <div class="section-title">
+          Withdrawal Requirements
+        </div>
+
+        <p>
+          Minimum withdrawal:
+          <strong>৳300</strong>
+        </p>
+
+        <p>
+          Withdrawal fee:
+          <strong>2%</strong>
+        </p>
+
+        <p>
+          You need at least
+          <strong>7 valid referrals</strong>
+          to withdraw.
+        </p>
+
+      </div>
+
+
+      <div class="section-card">
+
+        <div class="section-title">
+          Withdrawal Methods
+        </div>
+
+        <p>
+          bKash, Nagad and Bangla QR will be available
+          here.
+        </p>
+
+        <p>
+          Withdrawal methods and account information
+          will be connected to the admin system later.
+        </p>
+
+      </div>
+
+
+      <div class="section-card">
+
+        <div class="section-title">
+          Request Withdrawal
+        </div>
+
+        <form id="withdrawForm">
+
+          <label for="method">
+            Payment Method
+          </label>
+
+          <select id="method" required>
+
+            <option value="">
+              Select Method
+            </option>
+
+            <option value="bkash">
+              bKash
+            </option>
+
+            <option value="nagad">
+              Nagad
+            </option>
+
+            <option value="bangla_qr">
+              Bangla QR
+            </option>
+
+          </select>
+
+
+          <br><br>
+
+
+          <label for="accountNumber">
+            Account Number
+          </label>
+
+          <input
+            type="text"
+            id="accountNumber"
+            placeholder="Enter account number"
+            autocomplete="off"
+            required
+          >
+
+
+          <br><br>
+
+
+          <label for="amount">
+            Withdrawal Amount
+          </label>
+
+          <input
+            type="number"
+            id="amount"
+            min="300"
+            step="0.01"
+            placeholder="Minimum ৳300"
+            required
+          >
+
+
+          <br><br>
+
+
+          <div id="feeBox">
+            Fee: ৳0.00
+          </div>
+
+          <div id="payableBox">
+            You receive: ৳0.00
+          </div>
+
+
+          <br>
+
+
+          <button
+            type="submit"
+            class="primary-btn"
+          >
+            Request Withdrawal
+          </button>
+
+        </form>
+
+      </div>
+
+
+      <div class="section-card">
+
+        <a href="/dashboard.html" class="primary-btn">
+          ← Back to Dashboard
+        </a>
+
+      </div>
+
+    </section>
+
+
+    <section id="errorBox" class="error-box hidden">
+
+      <strong>
+        Unable to load withdrawal page.
+      </strong>
+
+      <p id="errorText">
+        Please login again.
+      </p>
+
+      <a href="/" class="primary-btn">
+        Go to Login
+      </a>
+
+    </section>
+
+  </main>
+
+
+  <script>
+
+    (function () {
+
+      const loadingBox =
+        document.getElementById("loadingBox");
+
+      const withdrawalContent =
+        document.getElementById("withdrawalContent");
+
+      const errorBox =
+        document.getElementById("errorBox");
+
+      const errorText =
+        document.getElementById("errorText");
+
+      const balanceElement =
+        document.getElementById("balance");
+
+      const amountInput =
+        document.getElementById("amount");
+
+      const feeBox =
+        document.getElementById("feeBox");
+
+      const payableBox =
+        document.getElementById("payableBox");
+
+      const withdrawForm =
+        document.getElementById("withdrawForm");
+
+
+      let availableBalance = 0;
+
+
+      function money(value) {
+
+        return "৳" +
+          Number(value || 0).toFixed(2);
+
+      }
+
+
+      function showError(message) {
+
+        loadingBox.classList.add("hidden");
+
+        withdrawalContent.classList.add("hidden");
+
+        errorBox.classList.remove("hidden");
+
+        errorText.textContent =
+          message || "Please login again.";
+
+      }
+
+
+      function updateCalculation() {
+
+        const amount =
+          Number(amountInput.value || 0);
+
+        if (amount <= 0) {
+
+          feeBox.textContent =
+            "Fee: ৳0.00";
+
+          payableBox.textContent =
+            "You receive: ৳0.00";
+
+          return;
+
+        }
+
+
+        const fee =
+          amount * 0.02;
+
+        const payable =
+          amount - fee;
+
+
+        feeBox.textContent =
+          "Fee: " + money(fee);
+
+        payableBox.textContent =
+          "You receive: " + money(payable);
+
+      }
+
+
+      amountInput.addEventListener(
+        "input",
+        updateCalculation
+      );
+
+
+      async function loadWithdrawalPage() {
+
+        try {
+
+          const response =
+            await fetch("/api/auth/me", {
+              method: "GET",
+              credentials: "include",
+              cache: "no-store"
+            });
+
+
+          const data =
+            await response.json();
+
+
+          if (!response.ok || !data.success) {
+
+            showError(
+              data.error ||
+              "Authentication required."
+            );
+
+            return;
+
+          }
+
+
+          const user =
+            data.user;
+
+
+          availableBalance =
+            Number(user.balance || 0);
+
+
+          balanceElement.textContent =
+            money(availableBalance);
+
+
+          loadingBox.classList.add("hidden");
+
+          withdrawalContent.classList.remove("hidden");
+
+        }
+
+        catch (error) {
+
+          console.error(error);
+
+          showError(
+            "Unable to connect to the server."
+          );
+
+        }
+
+      }
+
+
+      withdrawForm.addEventListener(
+        "submit",
+        function (event) {
+
+          event.preventDefault();
+
+
+          const method =
+            document.getElementById("method").value;
+
+          const accountNumber =
+            document.getElementById("accountNumber").value.trim();
+
+          const amount =
+            Number(amountInput.value || 0);
+
+
+          if (!method) {
+
+            alert("Please select a withdrawal method.");
+
+            return;
+
+          }
+
+
+          if (!accountNumber) {
+
+            alert("Please enter your account number.");
+
+            return;
+
+          }
+
+
+          if (amount < 300) {
+
+            alert(
+              "Minimum withdrawal amount is ৳300."
+            );
+
+            return;
+
+          }
+
+
+          if (amount > availableBalance) {
+
+            alert(
+              "Insufficient balance."
+            );
+
+            return;
+
+          }
+
+
+          alert(
+            "Withdrawal API will be connected in a later step."
+          );
+
+        }
+      );
+
+
+      loadWithdrawalPage();
+
+    })();
+
+  </script>
+
+</body>
+</html>
