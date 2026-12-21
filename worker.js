@@ -1032,6 +1032,745 @@ async function activateFreeVipForTesting(
 
 
 /* =========================================================
+   TASK HELPERS
+========================================================= */
+
+async function getTodayTaskCount(
+  env,
+  userId
+) {
+
+  const result =
+    await env.DB.prepare(`
+      SELECT COUNT(*) AS count
+      FROM task_submissions
+      WHERE user_id = ?
+        AND created_at >= datetime('now', '+6 hours', 'start of day', '-6 hours')
+        AND created_at < datetime('now', '+6 hours', 'start of day', '+1 day', '-6 hours')
+        AND status IN ('pending', 'approved')
+    `)
+      .bind(userId)
+      .first();
+
+  return Number(
+    result?.count || 0
+  );
+}
+
+
+async function getTaskById(
+  env,
+  taskId
+) {
+
+  return await env.DB.prepare(`
+    SELECT
+      id,
+      title,
+      description,
+      task_type,
+      target_url,
+      reward,
+      daily_limit,
+      proof_required,
+      active,
+      start_at,
+      end_at,
+      created_at,
+      updated_at
+    FROM tasks
+    WHERE id = ?
+    LIMIT 1
+  `)
+    .bind(taskId)
+    .first();
+}
+
+
+function isTaskCurrentlyActive(task) {
+
+  if (!task) {
+    return false;
+  }
+
+  if (Number(task.active) !== 1) {
+    return false;
+  }
+
+  const now =
+    Date.now();
+
+  if (
+    task.start_at &&
+    new Date(
+      task.start_at
+    ).getTime() > now
+  ) {
+    return false;
+  }
+
+  if (
+    task.end_at &&
+    new Date(
+      task.end_at
+    ).getTime() < now
+  ) {
+    return false;
+  }
+
+  return true;
+}
+
+
+async function getTaskSubmissionToday(
+  env,
+  userId,
+  taskId
+) {
+
+  return await env.DB.prepare(`
+    SELECT
+      id,
+      task_id,
+      user_id,
+      proof,
+      status,
+      reward,
+      reviewed_by,
+      reviewed_at,
+      created_at
+    FROM task_submissions
+    WHERE user_id = ?
+      AND task_id = ?
+      AND created_at >= datetime('now', '+6 hours', 'start of day', '-6 hours')
+      AND created_at < datetime('now', '+6 hours', 'start of day', '+1 day', '-6 hours')
+      AND status IN ('pending', 'approved')
+    ORDER BY created_at DESC
+    LIMIT 1
+  `)
+    .bind(
+      userId,
+      taskId
+    )
+    .first();
+}
+
+
+async function getAvailableTasks(
+  env
+) {
+
+  const result =
+    await env.DB.prepare(`
+      SELECT
+        id,
+        title,
+        description,
+        task_type,
+        target_url,
+        reward,
+        daily_limit,
+        proof_required,
+        active,
+        start_at,
+        end_at,
+        created_at
+      FROM tasks
+      WHERE active = 1
+        AND (
+          start_at IS NULL
+          OR start_at = ''
+          OR start_at <= ?
+        )
+        AND (
+          end_at IS NULL
+          OR end_at = ''
+          OR end_at >= ?
+        )
+      ORDER BY created_at DESC
+    `)
+      .bind(
+        nowISO(),
+        nowISO()
+      )
+      .all();
+
+  return result.results || [];
+}
+
+
+/* =========================================================
+   TASKS API
+========================================================= */
+
+async function listTasks(
+  request,
+  env
+) {
+
+  const user =
+    await getCurrentUser(
+      request,
+      env
+    );
+
+  if (!user) {
+
+    return json(
+      {
+        success: false,
+        error:
+          "Authentication required."
+      },
+      401
+    );
+  }
+
+  const membership =
+    await getActiveVipMembership(
+      env,
+      user.id
+    );
+
+  if (!membership) {
+
+    return json({
+      success: true,
+      tasks: [],
+      membership: null,
+      message:
+        "An active VIP membership is required to complete tasks."
+    });
+  }
+
+  const tasks =
+    await getAvailableTasks(
+      env
+    );
+
+  const todayCount =
+    await getTodayTaskCount(
+      env,
+      user.id
+    );
+
+  const remaining =
+    Math.max(
+      0,
+      Number(
+        membership.task_limit
+      ) - todayCount
+    );
+
+  const output = [];
+
+  for (const task of tasks) {
+
+    const submission =
+      await getTaskSubmissionToday(
+        env,
+        user.id,
+        task.id
+      );
+
+    output.push({
+      id: task.id,
+      title: task.title,
+      description: task.description,
+      task_type: task.task_type,
+      target_url: task.target_url,
+      reward: Number(
+        membership.task_reward
+      ),
+      task_reward:
+        Number(
+          membership.task_reward
+        ),
+      task_base_reward:
+        Number(
+          task.reward || 0
+        ),
+      daily_limit:
+        Number(
+          task.daily_limit || 0
+        ),
+      proof_required:
+        Number(
+          task.proof_required || 0
+        ),
+      already_submitted_today:
+        Boolean(submission),
+      submission:
+        submission || null
+    });
+  }
+
+  return json({
+    success: true,
+    membership: {
+      id: membership.id,
+      plan_name: membership.plan_name,
+      task_limit:
+        Number(membership.task_limit),
+      task_reward:
+        Number(membership.task_reward),
+      expires_at:
+        membership.expires_at
+    },
+    daily: {
+      completed:
+        todayCount,
+      limit:
+        Number(membership.task_limit),
+      remaining
+    },
+    tasks: output
+  });
+}
+
+
+/* =========================================================
+   SINGLE TASK API
+========================================================= */
+
+async function singleTask(
+  request,
+  env,
+  taskId
+) {
+
+  const user =
+    await getCurrentUser(
+      request,
+      env
+    );
+
+  if (!user) {
+
+    return json(
+      {
+        success: false,
+        error:
+          "Authentication required."
+      },
+      401
+    );
+  }
+
+  const membership =
+    await getActiveVipMembership(
+      env,
+      user.id
+    );
+
+  if (!membership) {
+
+    return json(
+      {
+        success: false,
+        error:
+          "An active VIP membership is required."
+      },
+      403
+    );
+  }
+
+  const task =
+    await getTaskById(
+      env,
+      taskId
+    );
+
+  if (!task) {
+
+    return json(
+      {
+        success: false,
+        error:
+          "Task not found."
+      },
+      404
+    );
+  }
+
+  if (!isTaskCurrentlyActive(task)) {
+
+    return json(
+      {
+        success: false,
+        error:
+          "This task is not currently available."
+      },
+      400
+    );
+  }
+
+  const todayCount =
+    await getTodayTaskCount(
+      env,
+      user.id
+    );
+
+  const submission =
+    await getTaskSubmissionToday(
+      env,
+      user.id,
+      task.id
+    );
+
+  return json({
+    success: true,
+
+    task: {
+      id: task.id,
+      title: task.title,
+      description: task.description,
+      task_type: task.task_type,
+      target_url: task.target_url,
+      reward:
+        Number(
+          membership.task_reward
+        ),
+      task_base_reward:
+        Number(
+          task.reward || 0
+        ),
+      daily_limit:
+        Number(
+          task.daily_limit || 0
+        ),
+      proof_required:
+        Number(
+          task.proof_required || 0
+        ),
+      start_at: task.start_at,
+      end_at: task.end_at
+    },
+
+    membership: {
+      plan_name:
+        membership.plan_name,
+      task_limit:
+        Number(
+          membership.task_limit
+        ),
+      task_reward:
+        Number(
+          membership.task_reward
+        ),
+      expires_at:
+        membership.expires_at
+    },
+
+    daily: {
+      completed:
+        todayCount,
+      limit:
+        Number(
+          membership.task_limit
+        ),
+      remaining:
+        Math.max(
+          0,
+          Number(
+            membership.task_limit
+          ) - todayCount
+        )
+    },
+
+    submission:
+      submission || null
+  });
+}
+
+
+/* =========================================================
+   SUBMIT TASK
+========================================================= */
+
+async function submitTask(
+  request,
+  env,
+  taskId
+) {
+
+  const user =
+    await getCurrentUser(
+      request,
+      env
+    );
+
+  if (!user) {
+
+    return json(
+      {
+        success: false,
+        error:
+          "Authentication required."
+      },
+      401
+    );
+  }
+
+  const membership =
+    await getActiveVipMembership(
+      env,
+      user.id
+    );
+
+  if (!membership) {
+
+    return json(
+      {
+        success: false,
+        error:
+          "An active VIP membership is required to complete tasks."
+      },
+      403
+    );
+  }
+
+  const task =
+    await getTaskById(
+      env,
+      taskId
+    );
+
+  if (!task) {
+
+    return json(
+      {
+        success: false,
+        error:
+          "Task not found."
+      },
+      404
+    );
+  }
+
+  if (!isTaskCurrentlyActive(task)) {
+
+    return json(
+      {
+        success: false,
+        error:
+          "This task is not currently available."
+      },
+      400
+    );
+  }
+
+
+  /* =======================================================
+     DAILY VIP LIMIT
+  ======================================================= */
+
+  const todayCount =
+    await getTodayTaskCount(
+      env,
+      user.id
+    );
+
+  if (
+    todayCount >=
+    Number(membership.task_limit)
+  ) {
+
+    return json(
+      {
+        success: false,
+        error:
+          "You have reached your daily task limit.",
+        daily_limit:
+          Number(
+            membership.task_limit
+          ),
+        completed:
+          todayCount
+      },
+      400
+    );
+  }
+
+
+  /* =======================================================
+     DUPLICATE TASK CHECK
+  ======================================================= */
+
+  const existingSubmission =
+    await getTaskSubmissionToday(
+      env,
+      user.id,
+      task.id
+    );
+
+  if (existingSubmission) {
+
+    return json(
+      {
+        success: false,
+        error:
+          "You have already submitted this task today.",
+        submission:
+          existingSubmission
+      },
+      400
+    );
+  }
+
+
+  /* =======================================================
+     READ PROOF
+  ======================================================= */
+
+  let body = {};
+
+  try {
+
+    body =
+      await readJSON(
+        request
+      );
+
+  } catch {
+
+    return json(
+      {
+        success: false,
+        error:
+          "Invalid JSON request."
+      },
+      400
+    );
+  }
+
+  const proof =
+    clean(
+      body.proof ||
+      body.proof_text
+    );
+
+
+  if (
+    Number(task.proof_required) === 1 &&
+    !proof
+  ) {
+
+    return json(
+      {
+        success: false,
+        error:
+          "Proof is required for this task."
+      },
+      400
+    );
+  }
+
+
+  if (proof.length > 5000) {
+
+    return json(
+      {
+        success: false,
+        error:
+          "Proof is too long."
+      },
+      400
+    );
+  }
+
+
+  /* =======================================================
+     SERVER-CONTROLLED REWARD
+  ======================================================= */
+
+  const reward =
+    Number(
+      membership.task_reward
+    );
+
+  if (
+    !Number.isFinite(reward) ||
+    reward < 0
+  ) {
+
+    return json(
+      {
+        success: false,
+        error:
+          "Invalid membership reward configuration."
+      },
+      500
+    );
+  }
+
+
+  /* =======================================================
+     INSERT SUBMISSION
+  ======================================================= */
+
+  const submissionId =
+    randomId("sub_");
+
+  const createdAt =
+    nowISO();
+
+  try {
+
+    await env.DB.prepare(`
+      INSERT INTO task_submissions (
+        id,
+        task_id,
+        user_id,
+        proof,
+        status,
+        reward,
+        reviewed_by,
+        reviewed_at,
+        created_at
+      )
+      VALUES (?, ?, ?, ?, 'pending', ?, NULL, NULL, ?)
+    `)
+      .bind(
+        submissionId,
+        task.id,
+        user.id,
+        proof,
+        reward,
+        createdAt
+      )
+      .run();
+
+  } catch (error) {
+
+    return json(
+      {
+        success: false,
+        error:
+          error?.message ||
+          "Could not submit task."
+      },
+      500
+    );
+  }
+
+
+  return json({
+    success: true,
+    message:
+      "Task submitted successfully. Your submission is pending review.",
+    submission: {
+      id: submissionId,
+      task_id: task.id,
+      status: "pending",
+      reward,
+      created_at: createdAt
+    }
+  });
+}
+
+
+/* =========================================================
    ESCAPE HTML
 ========================================================= */
 
@@ -1488,6 +2227,25 @@ async function dashboardPage(
       ? membership.task_reward
       : 0;
 
+  const todayTaskCount =
+    membership
+      ? await getTodayTaskCount(
+          env,
+          user.id
+        )
+      : 0;
+
+  const remainingTasks =
+    membership
+      ? Math.max(
+          0,
+          Number(
+            membership.task_limit
+          ) -
+          todayTaskCount
+        )
+      : 0;
+
   return html(`
 <!doctype html>
 
@@ -1583,6 +2341,13 @@ button.secondary {
 
 .vip {
   border: 2px solid #d9b44a;
+}
+
+.task-card {
+  border: 1px solid #dfe7e4;
+  border-radius: 12px;
+  padding: 15px;
+  margin-top: 12px;
 }
 
 .menu {
@@ -1726,6 +2491,22 @@ Reward per task:
 
 ${
   membership
+    ? `
+<p class="small">
+Today's tasks:
+${todayTaskCount}/${taskLimit}
+</p>
+
+<p class="small">
+Remaining today:
+${remainingTasks}
+</p>
+`
+    : ""
+}
+
+${
+  membership
     ? ""
     : `
 <button
@@ -1741,6 +2522,25 @@ Activate VIP(0) Test
   class="small"
   style="margin-top:10px"
 ></div>
+
+</div>
+
+
+<div class="card">
+
+<h3>
+Tasks
+</h3>
+
+<p class="small">
+Complete available promotional tasks and submit your proof for review.
+</p>
+
+<button
+  onclick="location.href='/tasks'"
+>
+Open Tasks
+</button>
 
 </div>
 
@@ -1779,7 +2579,7 @@ Main Menu
 <div class="menu">
 
 <button
-  onclick="alert('Tasks will be added next.')"
+  onclick="location.href='/tasks'"
 >
 Tasks
 </button>
@@ -1910,6 +2710,621 @@ async function logout() {
 
 
 /* =========================================================
+   TASKS PAGE
+========================================================= */
+
+async function tasksPage(
+  request,
+  env
+) {
+
+  const user =
+    await getCurrentUser(
+      request,
+      env
+    );
+
+  if (!user) {
+
+    return new Response(
+      "",
+      {
+        status: 302,
+        headers: {
+          Location: "/"
+        }
+      }
+    );
+  }
+
+  return html(`
+<!doctype html>
+
+<html lang="en">
+
+<head>
+
+<meta charset="utf-8">
+
+<meta
+  name="viewport"
+  content="width=device-width,initial-scale=1"
+>
+
+<meta
+  name="theme-color"
+  content="#0b3b35"
+>
+
+<title>Tasks — PUREEARNX</title>
+
+<style>
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: #f5f7f6;
+  color: #17211f;
+}
+
+.header {
+  background: #0b3b35;
+  color: white;
+  padding: 18px;
+}
+
+.container {
+  width: min(700px, 100%);
+  margin: auto;
+  padding: 16px;
+}
+
+.card {
+  background: white;
+  border-radius: 16px;
+  padding: 18px;
+  margin-bottom: 15px;
+  box-shadow:
+    0 6px 20px rgba(0,0,0,.07);
+}
+
+.task {
+  border: 1px solid #dfe7e4;
+  border-radius: 14px;
+  padding: 16px;
+  margin-top: 14px;
+}
+
+.task h3 {
+  margin-top: 0;
+}
+
+.badge {
+  display: inline-block;
+  background: #e8f1ee;
+  color: #0b3b35;
+  padding: 5px 9px;
+  border-radius: 20px;
+  font-size: 12px;
+  margin-right: 5px;
+}
+
+.reward {
+  font-size: 20px;
+  font-weight: bold;
+  margin: 10px 0;
+}
+
+button {
+  width: 100%;
+  padding: 13px;
+  border: 0;
+  border-radius: 10px;
+  background: #0b3b35;
+  color: white;
+  font-weight: bold;
+  margin-top: 10px;
+}
+
+button.secondary {
+  background: #e7eeeb;
+  color: #0b3b35;
+}
+
+button:disabled {
+  opacity: .55;
+}
+
+textarea {
+  width: 100%;
+  min-height: 100px;
+  padding: 12px;
+  border: 1px solid #d6dfdc;
+  border-radius: 10px;
+  resize: vertical;
+  font-family: Arial, sans-serif;
+  margin-top: 10px;
+}
+
+.small {
+  color: #68746f;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.loading {
+  text-align: center;
+  padding: 25px;
+  color: #68746f;
+}
+
+.status {
+  padding: 10px;
+  background: #f1f5f3;
+  border-radius: 10px;
+  margin-top: 10px;
+}
+
+a {
+  color: #0b3b35;
+  font-weight: bold;
+  word-break: break-all;
+}
+
+</style>
+
+</head>
+
+<body>
+
+<div class="header">
+
+<div class="container">
+
+<h2>
+PUREEARNX Tasks
+</h2>
+
+<div>
+Welcome,
+${escapeHtml(user.mobile)}
+</div>
+
+</div>
+
+</div>
+
+
+<div class="container">
+
+
+<div class="card">
+
+<button
+  class="secondary"
+  onclick="location.href='/dashboard'"
+>
+← Back to Dashboard
+</button>
+
+</div>
+
+
+<div
+  id="summary"
+  class="card"
+>
+Loading task information...
+</div>
+
+
+<div
+  id="tasks"
+>
+<div class="loading">
+Loading tasks...
+</div>
+</div>
+
+
+</div>
+
+
+<script>
+
+let taskData = null;
+
+
+async function loadTasks() {
+
+  const summary =
+    document.getElementById(
+      "summary"
+    );
+
+  const tasksContainer =
+    document.getElementById(
+      "tasks"
+    );
+
+  try {
+
+    const response =
+      await fetch(
+        "/api/tasks",
+        {
+          credentials: "include"
+        }
+      );
+
+    const data =
+      await response.json();
+
+    if (!data.success) {
+
+      summary.innerHTML =
+        "<strong>Error:</strong> " +
+        escapeHtml(
+          data.error ||
+          "Could not load tasks."
+        );
+
+      tasksContainer.innerHTML = "";
+
+      return;
+    }
+
+    taskData = data;
+
+    if (!data.membership) {
+
+      summary.innerHTML = `
+        <h3>No Active VIP</h3>
+        <p class="small">
+          You need an active VIP membership before you can complete tasks.
+        </p>
+        <button onclick="location.href='/dashboard'">
+          Go to Dashboard
+        </button>
+      `;
+
+      tasksContainer.innerHTML = "";
+
+      return;
+    }
+
+    summary.innerHTML = `
+      <h3>${escapeHtml(
+        data.membership.plan_name
+      )}</h3>
+
+      <p class="small">
+        Today's tasks:
+        <strong>
+        ${data.daily.completed}/${data.daily.limit}
+        </strong>
+      </p>
+
+      <p class="small">
+        Remaining today:
+        <strong>
+        ${data.daily.remaining}
+        </strong>
+      </p>
+
+      <p class="small">
+        Reward per task:
+        <strong>
+        ৳${Number(
+          data.membership.task_reward
+        ).toFixed(2)}
+        </strong>
+      </p>
+
+      <p class="small">
+        VIP expires:
+        ${escapeHtml(
+          data.membership.expires_at
+        )}
+      </p>
+    `;
+
+    if (!data.tasks.length) {
+
+      tasksContainer.innerHTML = `
+        <div class="card">
+          <h3>No Tasks Available</h3>
+          <p class="small">
+            There are currently no active tasks.
+          </p>
+        </div>
+      `;
+
+      return;
+    }
+
+    tasksContainer.innerHTML =
+      data.tasks
+        .map(
+          task => renderTask(task)
+        )
+        .join("");
+
+  } catch (error) {
+
+    summary.innerHTML =
+      `
+      <strong>
+      Network error.
+      </strong>
+      `;
+
+    tasksContainer.innerHTML = "";
+  }
+}
+
+
+function renderTask(task) {
+
+  const submitted =
+    task.already_submitted_today;
+
+  const dailyLimitReached =
+    taskData.daily.remaining <= 0;
+
+  let buttonText =
+    "Submit Task";
+
+  if (submitted) {
+    buttonText =
+      "Already Submitted Today";
+  }
+
+  if (
+    !submitted &&
+    dailyLimitReached
+  ) {
+    buttonText =
+      "Daily Limit Reached";
+  }
+
+  return `
+    <div class="task">
+
+      <h3>
+        ${escapeHtml(
+          task.title
+        )}
+      </h3>
+
+      <div>
+
+        <span class="badge">
+          ${escapeHtml(
+            task.task_type ||
+            "Task"
+          )}
+        </span>
+
+        <span class="badge">
+          ৳${Number(
+            task.reward
+          ).toFixed(2)}
+        </span>
+
+      </div>
+
+      <p>
+        ${escapeHtml(
+          task.description ||
+          ""
+        )}
+      </p>
+
+      ${
+        task.target_url
+          ? `
+          <p class="small">
+            Target:
+          </p>
+
+          <p>
+            <a
+              href="${escapeHtml(
+                task.target_url
+              )}"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Open Task Link
+            </a>
+          </p>
+          `
+          : ""
+      }
+
+      <p class="small">
+        Proof required:
+        ${
+          Number(
+            task.proof_required
+          ) === 1
+            ? "Yes"
+            : "No"
+        }
+      </p>
+
+      ${
+        submitted
+          ? `
+          <div class="status">
+            <strong>
+              Submission:
+            </strong>
+
+            ${escapeHtml(
+              task.submission?.status ||
+              "pending"
+            )}
+
+            <br>
+
+            <span class="small">
+              Your submission is waiting for review.
+            </span>
+          </div>
+          `
+          : `
+          <textarea
+            id="proof-${escapeHtml(
+              task.id
+            )}"
+            placeholder="${
+              Number(
+                task.proof_required
+              ) === 1
+                ? "Enter your proof here..."
+                : "Optional proof..."
+            }"
+          ></textarea>
+
+          <button
+            ${
+              dailyLimitReached
+                ? "disabled"
+                : ""
+            }
+            onclick="submitTask('${escapeHtml(
+              task.id
+            )}')"
+          >
+            ${buttonText}
+          </button>
+
+          <div
+            id="message-${escapeHtml(
+              task.id
+            )}"
+            class="small"
+            style="margin-top:8px"
+          ></div>
+          `
+      }
+
+    </div>
+  `;
+}
+
+
+async function submitTask(taskId) {
+
+  const textarea =
+    document.getElementById(
+      "proof-" + taskId
+    );
+
+  const message =
+    document.getElementById(
+      "message-" + taskId
+    );
+
+  const proof =
+    textarea
+      ? textarea.value
+      : "";
+
+  if (
+    taskData.daily.remaining <= 0
+  ) {
+
+    message.textContent =
+      "Your daily task limit has been reached.";
+
+    return;
+  }
+
+  message.textContent =
+    "Submitting...";
+
+  try {
+
+    const response =
+      await fetch(
+        "/api/tasks/" +
+        encodeURIComponent(
+          taskId
+        ) +
+        "/submit",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type":
+              "application/json"
+          },
+          credentials: "include",
+          body: JSON.stringify({
+            proof
+          })
+        }
+      );
+
+    const data =
+      await response.json();
+
+    if (!data.success) {
+
+      message.textContent =
+        data.error ||
+        "Submission failed.";
+
+      return;
+    }
+
+    message.textContent =
+      "Submitted successfully.";
+
+    setTimeout(
+      () => {
+        loadTasks();
+      },
+      700
+    );
+
+  } catch {
+
+    message.textContent =
+      "Network error.";
+  }
+}
+
+
+function escapeHtml(value) {
+
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
+}
+
+
+loadTasks();
+
+</script>
+
+</body>
+
+</html>
+`);
+}
+
+
+/* =========================================================
    WORKER
 ========================================================= */
 
@@ -1974,6 +3389,21 @@ export default {
       ) {
 
         return dashboardPage(
+          request,
+          env
+        );
+      }
+
+
+      /* =====================================================
+         TASKS PAGE
+      ===================================================== */
+
+      if (
+        path === "/tasks"
+      ) {
+
+        return tasksPage(
           request,
           env
         );
@@ -2322,6 +3752,76 @@ export default {
           membership:
             result.membership
         });
+      }
+
+
+      /* =====================================================
+         LIST TASKS
+      ===================================================== */
+
+      if (
+        path === "/api/tasks" &&
+        method === "GET"
+      ) {
+
+        return listTasks(
+          request,
+          env
+        );
+      }
+
+
+      /* =====================================================
+         SINGLE TASK
+      ===================================================== */
+
+      const singleTaskMatch =
+        path.match(
+          /^\/api\/tasks\/([^/]+)$/
+        );
+
+      if (
+        singleTaskMatch &&
+        method === "GET"
+      ) {
+
+        const taskId =
+          decodeURIComponent(
+            singleTaskMatch[1]
+          );
+
+        return singleTask(
+          request,
+          env,
+          taskId
+        );
+      }
+
+
+      /* =====================================================
+         SUBMIT TASK
+      ===================================================== */
+
+      const submitTaskMatch =
+        path.match(
+          /^\/api\/tasks\/([^/]+)\/submit$/
+        );
+
+      if (
+        submitTaskMatch &&
+        method === "POST"
+      ) {
+
+        const taskId =
+          decodeURIComponent(
+            submitTaskMatch[1]
+          );
+
+        return submitTask(
+          request,
+          env,
+          taskId
+        );
       }
 
 
