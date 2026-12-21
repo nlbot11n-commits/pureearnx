@@ -1,30 +1,16 @@
-const APP_NAME = "PUREEARNX";
 const SESSION_COOKIE = "pureearnx_session";
-const SESSION_DAYS = 7;
+const SESSION_MAX_AGE = 60 * 60 * 24 * 7; // 7 days
 
-/* =========================================================
-   RESPONSE HELPERS
-========================================================= */
-
-function json(data, status = 200, request = null) {
-  const headers = {
-    "Content-Type": "application/json; charset=utf-8",
-    "Cache-Control": "no-store"
-  };
-
-  if (request) {
-    const origin = request.headers.get("Origin");
-
-    if (origin) {
-      headers["Access-Control-Allow-Origin"] = origin;
-      headers["Access-Control-Allow-Credentials"] = "true";
-      headers["Vary"] = "Origin";
-    }
-  }
-
+function json(data, status = 200, headers = {}) {
   return new Response(JSON.stringify(data), {
     status,
-    headers
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Headers": "Content-Type",
+      "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
+      ...headers
+    }
   });
 }
 
@@ -38,80 +24,42 @@ function html(content, status = 200) {
   });
 }
 
-/* =========================================================
-   SECURITY HELPERS
-========================================================= */
-
-function randomId(prefix = "") {
-  const bytes = new Uint8Array(18);
-  crypto.getRandomValues(bytes);
-
-  const value = Array.from(bytes)
-    .map(b => b.toString(16).padStart(2, "0"))
-    .join("");
-
-  return prefix + value;
-}
-
 function normalizeMobile(value) {
-  return String(value || "")
-    .trim()
-    .replace(/\s+/g, "");
+  return String(value || "").trim().replace(/\s+/g, "");
 }
 
 function validMobile(mobile) {
   return /^01[3-9]\d{8}$/.test(mobile);
 }
 
-function validPassword(password) {
-  return typeof password === "string" && password.length >= 6;
+function randomId(prefix = "") {
+  return prefix + crypto.randomUUID().replace(/-/g, "");
 }
 
-function safeUser(user) {
-  if (!user) return null;
-
-  return {
-    id: user.id,
-    mobile: user.mobile,
-    referral_id: user.referral_id,
-    referred_by: user.referred_by,
-    status: user.status,
-    created_at: user.created_at
-  };
+function bytesToHex(bytes) {
+  return [...bytes]
+    .map(b => b.toString(16).padStart(2, "0"))
+    .join("");
 }
 
-/* =========================================================
-   PASSWORD HASHING
-   PBKDF2 + SHA-256
-========================================================= */
+function hexToBytes(hex) {
+  const result = new Uint8Array(hex.length / 2);
 
-function bytesToBase64(bytes) {
-  let binary = "";
-
-  for (const byte of bytes) {
-    binary += String.fromCharCode(byte);
+  for (let i = 0; i < result.length; i++) {
+    result[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
   }
 
-  return btoa(binary);
+  return result;
 }
 
-function base64ToBytes(base64) {
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
+async function hashPassword(password, saltHex = null) {
+  const salt = saltHex
+    ? hexToBytes(saltHex)
+    : crypto.getRandomValues(new Uint8Array(16));
 
-  for (let i = 0; i < binary.length; i++) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-
-  return bytes;
-}
-
-async function derivePasswordKey(password, saltBytes) {
-  const encoder = new TextEncoder();
-
-  const keyMaterial = await crypto.subtle.importKey(
+  const key = await crypto.subtle.importKey(
     "raw",
-    encoder.encode(password),
+    new TextEncoder().encode(password),
     "PBKDF2",
     false,
     ["deriveBits"]
@@ -120,140 +68,35 @@ async function derivePasswordKey(password, saltBytes) {
   const bits = await crypto.subtle.deriveBits(
     {
       name: "PBKDF2",
-      salt: saltBytes,
+      salt,
       iterations: 120000,
       hash: "SHA-256"
     },
-    keyMaterial,
+    key,
     256
   );
 
-  return new Uint8Array(bits);
+  return {
+    salt: bytesToHex(salt),
+    hash: bytesToHex(new Uint8Array(bits))
+  };
 }
 
-async function hashPassword(password) {
-  const salt = new Uint8Array(16);
-  crypto.getRandomValues(salt);
+async function verifyPassword(password, storedHash, storedSalt) {
+  const result = await hashPassword(password, storedSalt);
+  return result.hash === storedHash;
+}
 
-  const hash = await derivePasswordKey(password, salt);
-
+function cookieHeader(name, value, maxAge) {
   return [
-    "pbkdf2",
-    "sha256",
-    "120000",
-    bytesToBase64(salt),
-    bytesToBase64(hash)
-  ].join("$");
-}
-
-function constantTimeEqual(a, b) {
-  if (a.length !== b.length) return false;
-
-  let result = 0;
-
-  for (let i = 0; i < a.length; i++) {
-    result |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  }
-
-  return result === 0;
-}
-
-async function verifyPassword(password, storedHash) {
-  try {
-    const parts = storedHash.split("$");
-
-    if (parts.length !== 5) {
-      return false;
-    }
-
-    const [
-      algorithm,
-      hashAlgorithm,
-      iterations,
-      saltBase64,
-      storedBase64
-    ] = parts;
-
-    if (
-      algorithm !== "pbkdf2" ||
-      hashAlgorithm !== "sha256" ||
-      iterations !== "120000"
-    ) {
-      return false;
-    }
-
-    const salt = base64ToBytes(saltBase64);
-
-    const calculated = await derivePasswordKey(
-      password,
-      salt
-    );
-
-    const calculatedBase64 = bytesToBase64(calculated);
-
-    return constantTimeEqual(
-      calculatedBase64,
-      storedBase64
-    );
-  } catch {
-    return false;
-  }
-}
-
-/* =========================================================
-   COOKIE HELPERS
-========================================================= */
-
-function getCookie(request, name) {
-  const cookieHeader = request.headers.get("Cookie");
-
-  if (!cookieHeader) {
-    return null;
-  }
-
-  const cookies = cookieHeader.split(";");
-
-  for (const cookie of cookies) {
-    const index = cookie.indexOf("=");
-
-    if (index === -1) continue;
-
-    const key = cookie.slice(0, index).trim();
-    const value = cookie.slice(index + 1).trim();
-
-    if (key === name) {
-      return decodeURIComponent(value);
-    }
-  }
-
-  return null;
-}
-
-function sessionCookie(token) {
-  return [
-    `${SESSION_COOKIE}=${encodeURIComponent(token)}`,
+    `${name}=${value}`,
+    `Max-Age=${maxAge}`,
     "Path=/",
-    `Max-Age=${SESSION_DAYS * 24 * 60 * 60}`,
     "HttpOnly",
     "Secure",
     "SameSite=Lax"
   ].join("; ");
 }
-
-function clearSessionCookie() {
-  return [
-    `${SESSION_COOKIE}=`,
-    "Path=/",
-    "Max-Age=0",
-    "HttpOnly",
-    "Secure",
-    "SameSite=Lax"
-  ].join("; ");
-}
-
-/* =========================================================
-   DATABASE SETUP
-========================================================= */
 
 async function ensureAuthTables(env) {
   await env.DB.prepare(`
@@ -276,15 +119,11 @@ async function ensureAuthTables(env) {
   `).run();
 }
 
-/* =========================================================
-   SESSION FUNCTIONS
-========================================================= */
-
 async function createSession(env, userId) {
-  const sessionId = randomId("ses_");
+  const sessionId = randomId("sess_");
 
-  const expiresAt = new Date(
-    Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000
+  const expires = new Date(
+    Date.now() + SESSION_MAX_AGE * 1000
   ).toISOString();
 
   await env.DB.prepare(`
@@ -295,85 +134,62 @@ async function createSession(env, userId) {
     )
     VALUES (?, ?, ?)
   `)
-    .bind(
-      sessionId,
-      userId,
-      expiresAt
-    )
+    .bind(sessionId, userId, expires)
     .run();
 
-  return sessionId;
+  return {
+    sessionId,
+    expires
+  };
+}
+
+function getCookie(request, name) {
+  const cookieHeader = request.headers.get("Cookie") || "";
+
+  const cookies = cookieHeader.split(";");
+
+  for (const cookie of cookies) {
+    const [key, ...rest] = cookie.trim().split("=");
+
+    if (key === name) {
+      return rest.join("=");
+    }
+  }
+
+  return null;
 }
 
 async function getCurrentUser(request, env) {
-  const sessionId = getCookie(
-    request,
-    SESSION_COOKIE
-  );
+  const sessionId = getCookie(request, SESSION_COOKIE);
 
   if (!sessionId) {
     return null;
   }
 
-  const session = await env.DB.prepare(`
+  const row = await env.DB.prepare(`
     SELECT
-      s.id,
-      s.user_id,
-      s.expires_at,
-      u.id AS user_id_real,
+      u.id,
       u.mobile,
       u.referral_id,
       u.referred_by,
       u.status,
-      u.created_at
+      u.created_at,
+      s.expires_at
     FROM sessions s
     JOIN users u
       ON u.id = s.user_id
     WHERE s.id = ?
+      AND s.expires_at > CURRENT_TIMESTAMP
+      AND u.status = 'active'
     LIMIT 1
   `)
     .bind(sessionId)
     .first();
 
-  if (!session) {
-    return null;
-  }
-
-  if (
-    new Date(session.expires_at).getTime() <= Date.now()
-  ) {
-    await env.DB.prepare(`
-      DELETE FROM sessions
-      WHERE id = ?
-    `)
-      .bind(sessionId)
-      .run();
-
-    return null;
-  }
-
-  if (session.status !== "active") {
-    return null;
-  }
-
-  return {
-    sessionId,
-    user: {
-      id: session.user_id_real,
-      mobile: session.mobile,
-      referral_id: session.referral_id,
-      referred_by: session.referred_by,
-      status: session.status,
-      created_at: session.created_at
-    }
-  };
+  return row || null;
 }
 
-/* =========================================================
-   REQUEST BODY
-========================================================= */
-
-async function readJson(request) {
+async function readJSON(request) {
   try {
     return await request.json();
   } catch {
@@ -381,306 +197,302 @@ async function readJson(request) {
   }
 }
 
-/* =========================================================
-   AUTH - REGISTER
-========================================================= */
-
 async function register(request, env) {
-  const body = await readJson(request);
+  const body = await readJSON(request);
 
   if (!body) {
-    return json({
-      success: false,
-      error: "Invalid request."
-    }, 400, request);
+    return json(
+      {
+        success: false,
+        error: "Invalid JSON request"
+      },
+      400
+    );
   }
 
   const mobile = normalizeMobile(body.mobile);
-  const password = body.password;
-  const confirmPassword = body.confirm_password;
+  const password = String(body.password || "");
+  const confirmPassword = String(body.confirm_password || "");
   const referralId = normalizeMobile(body.referral_id);
 
   if (!validMobile(mobile)) {
-    return json({
-      success: false,
-      error: "Enter a valid Bangladesh mobile number."
-    }, 400, request);
+    return json(
+      {
+        success: false,
+        error: "Enter a valid Bangladesh mobile number"
+      },
+      400
+    );
   }
 
-  if (!validPassword(password)) {
-    return json({
-      success: false,
-      error: "Password must contain at least 6 characters."
-    }, 400, request);
+  if (password.length < 6) {
+    return json(
+      {
+        success: false,
+        error: "Password must be at least 6 characters"
+      },
+      400
+    );
   }
 
   if (password !== confirmPassword) {
-    return json({
-      success: false,
-      error: "Passwords do not match."
-    }, 400, request);
+    return json(
+      {
+        success: false,
+        error: "Passwords do not match"
+      },
+      400
+    );
   }
 
-  const existingUser = await env.DB.prepare(`
+  const existing = await env.DB.prepare(`
     SELECT id
     FROM users
-    WHERE mobile = ?
+    WHERE id = ?
     LIMIT 1
   `)
     .bind(mobile)
     .first();
 
-  if (existingUser) {
-    return json({
-      success: false,
-      error: "This mobile number is already registered."
-    }, 409, request);
+  if (existing) {
+    return json(
+      {
+        success: false,
+        error: "This mobile number is already registered"
+      },
+      409
+    );
   }
 
-  let referredBy = null;
-  let referralUser = null;
+  let referrer = null;
 
   if (referralId) {
-    referralUser = await env.DB.prepare(`
-      SELECT id, mobile, status
+    if (referralId === mobile) {
+      return json(
+        {
+          success: false,
+          error: "You cannot use your own mobile number as referral ID"
+        },
+        400
+      );
+    }
+
+    referrer = await env.DB.prepare(`
+      SELECT id, mobile
       FROM users
-      WHERE mobile = ?
+      WHERE id = ?
+        AND status = 'active'
       LIMIT 1
     `)
       .bind(referralId)
       .first();
 
-    if (!referralUser) {
-      return json({
-        success: false,
-        error: "Referral ID was not found."
-      }, 400, request);
+    if (!referrer) {
+      return json(
+        {
+          success: false,
+          error: "Referral ID not found"
+        },
+        400
+      );
     }
-
-    if (referralUser.status !== "active") {
-      return json({
-        success: false,
-        error: "This referral account is not active."
-      }, 400, request);
-    }
-
-    if (referralUser.mobile === mobile) {
-      return json({
-        success: false,
-        error: "You cannot refer yourself."
-      }, 400, request);
-    }
-
-    referredBy = referralUser.id;
   }
+
+  const passwordData = await hashPassword(password);
 
   const userId = mobile;
-  const passwordHash = await hashPassword(password);
-
   const now = new Date().toISOString();
 
-  try {
-    await env.DB.prepare(`
-      INSERT INTO users (
-        id,
-        mobile,
-        password_hash,
-        referral_id,
-        referred_by,
-        status,
-        created_at,
-        updated_at
-      )
-      VALUES (?, ?, ?, ?, ?, 'active', ?, ?)
-    `)
-      .bind(
-        userId,
-        mobile,
-        passwordHash,
-        mobile,
-        referredBy,
-        now,
-        now
-      )
-      .run();
-
-    await env.DB.prepare(`
-      INSERT INTO wallets (
-        user_id,
-        balance,
-        total_earned,
-        total_withdrawn,
-        updated_at
-      )
-      VALUES (?, 0, 0, 0, ?)
-    `)
-      .bind(
-        userId,
-        now
-      )
-      .run();
-
-    if (referredBy) {
-      const referralRecordId = randomId("ref_");
-
-      await env.DB.prepare(`
-        INSERT INTO referrals (
-          id,
-          referrer_id,
-          referred_user_id,
-          generation,
-          status
-        )
-        VALUES (?, ?, ?, 1, 'pending')
-      `)
-        .bind(
-          referralRecordId,
-          referredBy,
-          userId
-        )
-        .run();
-    }
-
-    return json({
-      success: true,
-      message: "Registration successful.",
-      user: {
-        id: userId,
-        mobile,
-        referral_id: mobile
-      }
-    }, 201, request);
-
-  } catch (error) {
-    return json({
-      success: false,
-      error: "Registration failed.",
-      detail: error.message
-    }, 500, request);
-  }
-}
-
-/* =========================================================
-   AUTH - LOGIN
-========================================================= */
-
-async function login(request, env) {
-  const body = await readJson(request);
-
-  if (!body) {
-    return json({
-      success: false,
-      error: "Invalid request."
-    }, 400, request);
-  }
-
-  const mobile = normalizeMobile(body.mobile);
-  const password = body.password;
-
-  if (!validMobile(mobile)) {
-    return json({
-      success: false,
-      error: "Enter a valid mobile number."
-    }, 400, request);
-  }
-
-  if (!password) {
-    return json({
-      success: false,
-      error: "Password is required."
-    }, 400, request);
-  }
-
-  const user = await env.DB.prepare(`
-    SELECT
+  await env.DB.prepare(`
+    INSERT INTO users (
       id,
       mobile,
       password_hash,
       referral_id,
       referred_by,
       status,
-      created_at
+      created_at,
+      updated_at
+    )
+    VALUES (?, ?, ?, ?, ?, 'active', ?, ?)
+  `)
+    .bind(
+      userId,
+      mobile,
+      `${passwordData.salt}:${passwordData.hash}`,
+      referralId || null,
+      referrer ? referrer.id : null,
+      now,
+      now
+    )
+    .run();
+
+  await env.DB.prepare(`
+    INSERT INTO wallets (
+      user_id,
+      balance,
+      total_earned,
+      total_withdrawn,
+      updated_at
+    )
+    VALUES (?, 0, 0, 0, ?)
+  `)
+    .bind(userId, now)
+    .run();
+
+  if (referrer) {
+    await env.DB.prepare(`
+      INSERT INTO referrals (
+        id,
+        referrer_id,
+        referred_user_id,
+        generation,
+        status,
+        created_at
+      )
+      VALUES (?, ?, ?, 1, 'pending', ?)
+    `)
+      .bind(
+        randomId("ref_"),
+        referrer.id,
+        userId,
+        now
+      )
+      .run();
+  }
+
+  return json({
+    success: true,
+    message: "Registration successful",
+    user: {
+      id: userId,
+      mobile
+    }
+  });
+}
+
+async function login(request, env) {
+  const body = await readJSON(request);
+
+  if (!body) {
+    return json(
+      {
+        success: false,
+        error: "Invalid JSON request"
+      },
+      400
+    );
+  }
+
+  const mobile = normalizeMobile(body.mobile);
+  const password = String(body.password || "");
+
+  const user = await env.DB.prepare(`
+    SELECT *
     FROM users
-    WHERE mobile = ?
+    WHERE id = ?
     LIMIT 1
   `)
     .bind(mobile)
     .first();
 
   if (!user) {
-    return json({
-      success: false,
-      error: "Invalid mobile number or password."
-    }, 401, request);
+    return json(
+      {
+        success: false,
+        error: "Invalid mobile number or password"
+      },
+      401
+    );
   }
 
   if (user.status !== "active") {
-    return json({
-      success: false,
-      error: "Your account is currently blocked."
-    }, 403, request);
+    return json(
+      {
+        success: false,
+        error: "Your account is blocked or inactive"
+      },
+      403
+    );
   }
 
-  const passwordCorrect = await verifyPassword(
+  const stored = String(user.password_hash || "");
+
+  const separator = stored.indexOf(":");
+
+  if (separator === -1) {
+    return json(
+      {
+        success: false,
+        error: "Account password data is invalid"
+      },
+      500
+    );
+  }
+
+  const salt = stored.slice(0, separator);
+  const hash = stored.slice(separator + 1);
+
+  const correct = await verifyPassword(
     password,
-    user.password_hash
+    hash,
+    salt
   );
 
-  if (!passwordCorrect) {
-    return json({
-      success: false,
-      error: "Invalid mobile number or password."
-    }, 401, request);
+  if (!correct) {
+    return json(
+      {
+        success: false,
+        error: "Invalid mobile number or password"
+      },
+      401
+    );
   }
 
-  await ensureAuthTables(env);
+  const session = await createSession(env, user.id);
 
-  const sessionId = await createSession(
-    env,
-    user.id
+  return json(
+    {
+      success: true,
+      message: "Login successful",
+      user: {
+        id: user.id,
+        mobile: user.mobile,
+        referral_id: user.referral_id,
+        status: user.status
+      }
+    },
+    200,
+    {
+      "Set-Cookie": cookieHeader(
+        SESSION_COOKIE,
+        session.sessionId,
+        SESSION_MAX_AGE
+      )
+    }
   );
-
-  const response = json({
-    success: true,
-    message: "Login successful.",
-    user: safeUser(user)
-  }, 200, request);
-
-  response.headers.set(
-    "Set-Cookie",
-    sessionCookie(sessionId)
-  );
-
-  return response;
 }
 
-/* =========================================================
-   AUTH - CURRENT USER
-========================================================= */
-
 async function me(request, env) {
-  const current = await getCurrentUser(
-    request,
-    env
-  );
+  const user = await getCurrentUser(request, env);
 
-  if (!current) {
-    return json({
-      success: false,
-      authenticated: false
-    }, 401, request);
+  if (!user) {
+    return json(
+      {
+        success: false,
+        authenticated: false,
+        error: "Not logged in"
+      },
+      401
+    );
   }
 
   return json({
     success: true,
     authenticated: true,
-    user: current.user
-  }, 200, request);
+    user
+  });
 }
-
-/* =========================================================
-   AUTH - LOGOUT
-========================================================= */
 
 async function logout(request, env) {
   const sessionId = getCookie(
@@ -689,8 +501,6 @@ async function logout(request, env) {
   );
 
   if (sessionId) {
-    await ensureAuthTables(env);
-
     await env.DB.prepare(`
       DELETE FROM sessions
       WHERE id = ?
@@ -699,74 +509,41 @@ async function logout(request, env) {
       .run();
   }
 
-  const response = json({
-    success: true,
-    message: "Logged out successfully."
-  }, 200, request);
-
-  response.headers.set(
-    "Set-Cookie",
-    clearSessionCookie()
-  );
-
-  return response;
-}
-
-/* =========================================================
-   DATABASE STATUS
-========================================================= */
-
-async function databaseStatus(env, request) {
-  try {
-    await env.DB.prepare(
-      "SELECT 1"
-    ).first();
-
-    return json({
+  return json(
+    {
       success: true,
-      service: `${APP_NAME} API`,
-      database: true,
-      status: "online"
-    }, 200, request);
-
-  } catch (error) {
-    return json({
-      success: false,
-      service: `${APP_NAME} API`,
-      database: false,
-      status: "database_error"
-    }, 500, request);
-  }
+      message: "Logged out"
+    },
+    200,
+    {
+      "Set-Cookie": cookieHeader(
+        SESSION_COOKIE,
+        "",
+        0
+      )
+    }
+  );
 }
-
-/* =========================================================
-   HOME PAGE
-========================================================= */
 
 function homePage() {
-  return `
-<!doctype html>
-
+  return `<!doctype html>
 <html lang="en">
-
 <head>
-
   <meta charset="utf-8">
 
   <meta
     name="viewport"
-    content="width=device-width,initial-scale=1"
+    content="width=device-width, initial-scale=1"
   >
 
   <meta
     name="theme-color"
-    content="#ff7a00"
+    content="#ff6a00"
   >
 
   <title>PUREEARNX</title>
 
   <style>
-
     * {
       box-sizing: border-box;
     }
@@ -774,266 +551,175 @@ function homePage() {
     body {
       margin: 0;
       min-height: 100vh;
+      font-family: Arial, sans-serif;
+      background: #f6f7f9;
+      color: #222;
       display: flex;
       align-items: center;
       justify-content: center;
       padding: 20px;
-      font-family:
-        Arial,
-        Helvetica,
-        sans-serif;
-      background:
-        linear-gradient(
-          135deg,
-          #f7f8fc,
-          #eef2f7
-        );
-      color: #172033;
     }
 
-    .card {
+    .box {
       width: 100%;
-      max-width: 480px;
-      background: #ffffff;
-      border-radius: 24px;
-      padding: 34px 24px;
+      max-width: 430px;
+      background: #fff;
+      border-radius: 20px;
+      padding: 30px 22px;
+      box-shadow: 0 12px 40px rgba(0,0,0,.08);
       text-align: center;
-      box-shadow:
-        0 18px 50px
-        rgba(0,0,0,.08);
     }
 
     .logo {
-      width: 76px;
-      height: 76px;
-      margin: 0 auto 18px;
-      border-radius: 22px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: #ff7a00;
-      color: #ffffff;
-      font-size: 28px;
-      font-weight: 800;
-    }
-
-    h1 {
-      margin: 0 0 10px;
       font-size: 30px;
+      font-weight: 800;
+      color: #ff6a00;
+      margin-bottom: 8px;
     }
 
-    p {
-      margin: 8px 0;
-      color: #667085;
-      line-height: 1.6;
+    .sub {
+      color: #777;
+      margin-bottom: 25px;
     }
 
-    .status {
-      display: inline-block;
-      margin-top: 18px;
-      padding: 10px 18px;
-      border-radius: 999px;
-      background: #ecfdf3;
-      color: #067647;
+    a {
+      display: block;
+      text-decoration: none;
+      background: #ff6a00;
+      color: white;
+      padding: 14px;
+      border-radius: 12px;
       font-weight: 700;
     }
 
+    .status {
+      margin-top: 18px;
+      font-size: 13px;
+      color: #888;
+    }
   </style>
-
 </head>
 
 <body>
 
-  <main class="card">
+  <main class="box">
+    <div class="logo">PUREEARNX</div>
 
-    <div class="logo">
-      PX
+    <div class="sub">
+      Earn • Refer • Grow
     </div>
 
-    <h1>
-      PUREEARNX
-    </h1>
-
-    <p>
-      Community earning and task platform.
-    </p>
-
-    <p>
-      Registration and login API are now available.
-    </p>
+    <a href="/index.html">
+      Login / Register
+    </a>
 
     <div class="status">
-      System Online
+      Platform is online
     </div>
-
   </main>
 
 </body>
-
-</html>
-`;
+</html>`;
 }
 
-/* =========================================================
-   MAIN WORKER
-========================================================= */
-
-export default {
-
-  async fetch(request, env) {
-
-    const url = new URL(request.url);
-
-    /*
-      Keep the authentication tables available.
-      This also makes the first login automatically
-      create the sessions table if it does not exist.
-    */
-    try {
-      await ensureAuthTables(env);
-    } catch (error) {
-      // Do not expose database internals to users.
-    }
-
-    /* -------------------------------------------------------
-       CORS PREFLIGHT
-    ------------------------------------------------------- */
-
-    if (request.method === "OPTIONS") {
-
-      const origin =
-        request.headers.get("Origin");
-
-      const headers = {
-        "Access-Control-Allow-Methods":
-          "GET,POST,PUT,DELETE,OPTIONS",
-
-        "Access-Control-Allow-Headers":
-          "Content-Type",
-
-        "Access-Control-Allow-Credentials":
-          "true"
-      };
-
-      if (origin) {
-        headers["Access-Control-Allow-Origin"] =
-          origin;
-
-        headers["Vary"] = "Origin";
+async function handleRequest(request, env) {
+  if (request.method === "OPTIONS") {
+    return new Response(null, {
+      status: 204,
+      headers: {
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Headers": "Content-Type",
+        "Access-Control-Allow-Methods": "GET,POST,OPTIONS"
       }
+    });
+  }
 
-      return new Response(null, {
-        status: 204,
-        headers
-      });
-    }
+  await ensureAuthTables(env);
 
-    /* -------------------------------------------------------
-       API STATUS
-    ------------------------------------------------------- */
+  const url = new URL(request.url);
+  const path = url.pathname;
 
-    if (
-      url.pathname === "/api/status" &&
-      request.method === "GET"
-    ) {
-      return databaseStatus(
-        env,
-        request
-      );
-    }
+  if (path === "/" || path === "") {
+    return html(homePage());
+  }
 
-    /* -------------------------------------------------------
-       API INFO
-    ------------------------------------------------------- */
-
-    if (
-      url.pathname === "/api" &&
-      request.method === "GET"
-    ) {
-      return json({
-        success: true,
-        app: APP_NAME,
-        version: "1.0.0",
-        status: "online"
-      }, 200, request);
-    }
-
-    /* -------------------------------------------------------
-       REGISTER
-    ------------------------------------------------------- */
-
-    if (
-      url.pathname === "/api/auth/register" &&
-      request.method === "POST"
-    ) {
-      return register(
-        request,
-        env
-      );
-    }
-
-    /* -------------------------------------------------------
-       LOGIN
-    ------------------------------------------------------- */
-
-    if (
-      url.pathname === "/api/auth/login" &&
-      request.method === "POST"
-    ) {
-      return login(
-        request,
-        env
-      );
-    }
-
-    /* -------------------------------------------------------
-       CURRENT USER
-    ------------------------------------------------------- */
-
-    if (
-      url.pathname === "/api/auth/me" &&
-      request.method === "GET"
-    ) {
-      return me(
-        request,
-        env
-      );
-    }
-
-    /* -------------------------------------------------------
-       LOGOUT
-    ------------------------------------------------------- */
-
-    if (
-      url.pathname === "/api/auth/logout" &&
-      request.method === "POST"
-    ) {
-      return logout(
-        request,
-        env
-      );
-    }
-
-    /* -------------------------------------------------------
-       HOME
-    ------------------------------------------------------- */
-
-    if (
-      url.pathname === "/" &&
-      request.method === "GET"
-    ) {
-      return html(
-        homePage()
-      );
-    }
-
-    /* -------------------------------------------------------
-       404
-    ------------------------------------------------------- */
-
+  if (path === "/api" || path === "/api/") {
     return json({
+      success: true,
+      service: "PUREEARNX API",
+      database: true,
+      status: "online"
+    });
+  }
+
+  if (path === "/api/status") {
+    return json({
+      success: true,
+      service: "PUREEARNX",
+      database: true,
+      status: "online"
+    });
+  }
+
+  if (
+    path === "/index.html" &&
+    request.method === "GET"
+  ) {
+    return html(homePage());
+  }
+
+  if (
+    path === "/api/auth/register" &&
+    request.method === "POST"
+  ) {
+    return register(request, env);
+  }
+
+  if (
+    path === "/api/auth/login" &&
+    request.method === "POST"
+  ) {
+    return login(request, env);
+  }
+
+  if (
+    path === "/api/auth/me" &&
+    request.method === "GET"
+  ) {
+    return me(request, env);
+  }
+
+  if (
+    path === "/api/auth/logout" &&
+    request.method === "POST"
+  ) {
+    return logout(request, env);
+  }
+
+  return json(
+    {
       success: false,
       error: "Route not found"
-    }, 404, request);
+    },
+    404
+  );
+}
+
+export default {
+  async fetch(request, env) {
+    try {
+      return await handleRequest(request, env);
+    } catch (error) {
+      console.error(error);
+
+      return json(
+        {
+          success: false,
+          error: "Internal server error",
+          detail: error.message
+        },
+        500
+      );
+    }
   }
 };
