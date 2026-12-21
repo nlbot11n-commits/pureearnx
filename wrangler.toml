@@ -13,5 +13,5 @@ database_name = "pureearnx-db"
 database_id = "f9e797c2-d6c1-47bc-9c16-a3591b51867f"
 
 [assets]
-directory = "."
+directory = "./assets"
 binding = "ASSETS"
