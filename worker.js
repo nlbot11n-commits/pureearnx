@@ -2980,9 +2980,25 @@ async function serveAsset(
 
   try {
 
-    return await env.ASSETS.fetch(
-      request
-    );
+    const response =
+      await env.ASSETS.fetch(
+        request
+      );
+
+    /*
+      Cloudflare Assets returns a Response even
+      when the requested file does not exist.
+
+      Only return the asset when it actually exists.
+      Otherwise return null so the Worker can use
+      its own fallback page.
+    */
+
+    if (!response || !response.ok) {
+      return null;
+    }
+
+    return response;
 
   } catch {
 
