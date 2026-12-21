@@ -1,21 +1,18 @@
-<!doctype html>
-<html lang="en">
+<!doctype html><html lang="en">
 <head>
-  <meta charset="utf-8">
+  <meta charset="utf-8"><meta
+name="viewport"
+content="width=device-width, initial-scale=1, viewport-fit=cover"
 
-  <meta
-    name="viewport"
-    content="width=device-width, initial-scale=1, viewport-fit=cover"
-  >
+«»
 
-  <meta
-    name="theme-color"
-    content="#ff6a00"
-  >
+<meta
+name="theme-color"
+content="#ff6a00"
 
-  <title>PUREEARNX — Login & Register</title>
+«»
 
-  <style>
+  <title>PUREEARNX — Login & Register</title>  <style>
     * {
       box-sizing: border-box;
     }
@@ -24,8 +21,7 @@
       margin: 0;
       min-height: 100vh;
       font-family: Arial, sans-serif;
-      background:
-        linear-gradient(135deg, #fff7f0, #f5f7fa);
+      background: linear-gradient(135deg, #fff7f0, #f5f7fa);
       color: #222;
       padding: 20px;
     }
@@ -174,185 +170,197 @@
       font-size: 12px;
       line-height: 1.5;
     }
-  </style>
-</head>
+  </style></head><body><div class="page">  <main class="card"><div class="brand">
+  <div class="logo">PUREEARNX</div>
 
-<body>
+  <div class="tagline">
+    Earn • Refer • Grow
+  </div>
+</div>
 
-<div class="page">
+<div class="tabs">
 
-  <main class="card">
+  <button
+    type="button"
+    class="tab active"
+    id="loginTab"
+  >
+    Login
+  </button>
 
-    <div class="brand">
-      <div class="logo">PUREEARNX</div>
-      <div class="tagline">
-        Earn • Refer • Grow
-      </div>
-    </div>
-
-    <div class="tabs">
-
-      <button
-        type="button"
-        class="tab active"
-        id="loginTab"
-      >
-        Login
-      </button>
-
-      <button
-        type="button"
-        class="tab"
-        id="registerTab"
-      >
-        Register
-      </button>
-
-    </div>
-
-    <div
-      id="message"
-      class="message"
-    ></div>
-
-    <!-- LOGIN -->
-
-    <form
-      id="loginForm"
-      class="form active"
-    >
-
-      <div class="field">
-        <label for="loginMobile">
-          Mobile Number
-        </label>
-
-        <input
-          id="loginMobile"
-          type="tel"
-          inputmode="numeric"
-          maxlength="11"
-          placeholder="01XXXXXXXXX"
-          autocomplete="tel"
-          required
-        >
-      </div>
-
-      <div class="field">
-        <label for="loginPassword">
-          Password
-        </label>
-
-        <input
-          id="loginPassword"
-          type="password"
-          placeholder="Enter your password"
-          autocomplete="current-password"
-          required
-        >
-      </div>
-
-      <button
-        id="loginButton"
-        class="btn"
-        type="submit"
-      >
-        Login
-      </button>
-
-    </form>
-
-
-    <!-- REGISTER -->
-
-    <form
-      id="registerForm"
-      class="form"
-    >
-
-      <div class="field">
-        <label for="registerMobile">
-          Mobile Number
-        </label>
-
-        <input
-          id="registerMobile"
-          type="tel"
-          inputmode="numeric"
-          maxlength="11"
-          placeholder="01XXXXXXXXX"
-          autocomplete="tel"
-          required
-        >
-      </div>
-
-      <div class="field">
-        <label for="registerPassword">
-          Password
-        </label>
-
-        <input
-          id="registerPassword"
-          type="password"
-          placeholder="Minimum 6 characters"
-          autocomplete="new-password"
-          minlength="6"
-          required
-        >
-      </div>
-
-      <div class="field">
-        <label for="confirmPassword">
-          Confirm Password
-        </label>
-
-        <input
-          id="confirmPassword"
-          type="password"
-          placeholder="Enter password again"
-          autocomplete="new-password"
-          minlength="6"
-          required
-        >
-      </div>
-
-      <div class="field">
-        <label for="referralId">
-          Referral ID
-          <span style="font-weight:400;color:#999;">
-            (optional)
-          </span>
-        </label>
-
-        <input
-          id="referralId"
-          type="tel"
-          inputmode="numeric"
-          maxlength="11"
-          placeholder="01XXXXXXXXX"
-        >
-      </div>
-
-      <button
-        id="registerButton"
-        class="btn"
-        type="submit"
-      >
-        Create Account
-      </button>
-
-    </form>
-
-    <div class="small">
-      PUREEARNX account system
-    </div>
-
-  </main>
+  <button
+    type="button"
+    class="tab"
+    id="registerTab"
+  >
+    Register
+  </button>
 
 </div>
 
+<div
+  id="message"
+  class="message"
+></div>
 
-<script>
+
+<!-- LOGIN -->
+
+<form
+  id="loginForm"
+  class="form active"
+>
+
+  <div class="field">
+
+    <label for="loginMobile">
+      Mobile Number
+    </label>
+
+    <input
+      id="loginMobile"
+      type="tel"
+      inputmode="numeric"
+      maxlength="11"
+      placeholder="01XXXXXXXXX"
+      autocomplete="tel"
+      required
+    >
+
+  </div>
+
+
+  <div class="field">
+
+    <label for="loginPassword">
+      Password
+    </label>
+
+    <input
+      id="loginPassword"
+      type="password"
+      placeholder="Enter your password"
+      autocomplete="current-password"
+      required
+    >
+
+  </div>
+
+
+  <button
+    id="loginButton"
+    class="btn"
+    type="submit"
+  >
+    Login
+  </button>
+
+</form>
+
+
+<!-- REGISTER -->
+
+<form
+  id="registerForm"
+  class="form"
+>
+
+  <div class="field">
+
+    <label for="registerMobile">
+      Mobile Number
+    </label>
+
+    <input
+      id="registerMobile"
+      type="tel"
+      inputmode="numeric"
+      maxlength="11"
+      placeholder="01XXXXXXXXX"
+      autocomplete="tel"
+      required
+    >
+
+  </div>
+
+
+  <div class="field">
+
+    <label for="registerPassword">
+      Password
+    </label>
+
+    <input
+      id="registerPassword"
+      type="password"
+      placeholder="Minimum 6 characters"
+      autocomplete="new-password"
+      minlength="6"
+      required
+    >
+
+  </div>
+
+
+  <div class="field">
+
+    <label for="confirmPassword">
+      Confirm Password
+    </label>
+
+    <input
+      id="confirmPassword"
+      type="password"
+      placeholder="Enter password again"
+      autocomplete="new-password"
+      minlength="6"
+      required
+    >
+
+  </div>
+
+
+  <div class="field">
+
+    <label for="referralId">
+
+      Referral ID
+
+      <span
+        style="font-weight:400;color:#999;"
+      >
+        (optional)
+      </span>
+
+    </label>
+
+    <input
+      id="referralId"
+      type="tel"
+      inputmode="numeric"
+      maxlength="11"
+      placeholder="01XXXXXXXXX"
+    >
+
+  </div>
+
+
+  <button
+    id="registerButton"
+    class="btn"
+    type="submit"
+  >
+    Create Account
+  </button>
+
+</form>
+
+
+<div class="small">
+  PUREEARNX account system
+</div>
+
+  </main></div><script>
 
 const loginTab =
   document.getElementById("loginTab");
@@ -376,7 +384,10 @@ const registerButton =
   document.getElementById("registerButton");
 
 
-function showMessage(text, type = "error") {
+function showMessage(
+  text,
+  type = "error"
+) {
 
   message.textContent = text;
 
@@ -389,16 +400,19 @@ function clearMessage() {
 
   message.textContent = "";
 
-  message.className = "message";
+  message.className =
+    "message";
 }
 
 
 function showLogin() {
 
   loginTab.classList.add("active");
+
   registerTab.classList.remove("active");
 
   loginForm.classList.add("active");
+
   registerForm.classList.remove("active");
 
   clearMessage();
@@ -408,9 +422,11 @@ function showLogin() {
 function showRegister() {
 
   registerTab.classList.add("active");
+
   loginTab.classList.remove("active");
 
   registerForm.classList.add("active");
+
   loginForm.classList.remove("active");
 
   clearMessage();
@@ -429,7 +445,9 @@ registerTab.addEventListener(
 );
 
 
-/* LOGIN */
+/* =========================================================
+   LOGIN
+========================================================= */
 
 loginForm.addEventListener(
   "submit",
@@ -452,7 +470,9 @@ loginForm.addEventListener(
 
 
     loginButton.disabled = true;
-    loginButton.textContent = "Logging in...";
+
+    loginButton.textContent =
+      "Logging in...";
 
 
     try {
@@ -482,7 +502,10 @@ loginForm.addEventListener(
         await response.json();
 
 
-      if (!response.ok || !data.success) {
+      if (
+        !response.ok ||
+        !data.success
+      ) {
 
         showMessage(
           data.error ||
@@ -493,9 +516,39 @@ loginForm.addEventListener(
       }
 
 
+      /*
+       * Login succeeded.
+       *
+       * The Worker has already created
+       * the secure session cookie.
+       *
+       * Now actually move the user
+       * to the dashboard.
+       */
+
       showMessage(
-        "Login successful. Dashboard is coming next.",
+        "Login successful. Opening dashboard...",
         "success"
+      );
+
+
+      loginButton.textContent =
+        "Opening dashboard...";
+
+
+      /*
+       * Small delay so the success
+       * message can be displayed.
+       */
+
+      setTimeout(
+        function() {
+
+          window.location.href =
+            "/dashboard.html";
+
+        },
+        300
       );
 
 
@@ -507,9 +560,21 @@ loginForm.addEventListener(
 
     } finally {
 
-      loginButton.disabled = false;
+      /*
+       * Do not immediately re-enable
+       * the button after successful login.
+       */
 
-      loginButton.textContent = "Login";
+      if (
+        loginButton.textContent !==
+        "Opening dashboard..."
+      ) {
+
+        loginButton.disabled = false;
+
+        loginButton.textContent =
+          "Login";
+      }
 
     }
 
@@ -517,7 +582,9 @@ loginForm.addEventListener(
 );
 
 
-/* REGISTER */
+/* =========================================================
+   REGISTER
+========================================================= */
 
 registerForm.addEventListener(
   "submit",
@@ -550,7 +617,10 @@ registerForm.addEventListener(
         .trim();
 
 
-    if (password !== confirmPassword) {
+    if (
+      password !==
+      confirmPassword
+    ) {
 
       showMessage(
         "Passwords do not match."
@@ -602,7 +672,10 @@ registerForm.addEventListener(
         await response.json();
 
 
-      if (!response.ok || !data.success) {
+      if (
+        !response.ok ||
+        !data.success
+      ) {
 
         showMessage(
           data.error ||
@@ -654,7 +727,5 @@ registerForm.addEventListener(
   }
 );
 
-</script>
-
-</body>
+</script></body>
 </html>
