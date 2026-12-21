@@ -392,13 +392,6 @@ async function ensureAdminReviewTables(env) {
 
   await ensureAdminAuthTables(env);
 
-  /*
-    The original task_submissions table did not contain
-    admin_note.
-
-    Check first so this migration is safe to run repeatedly.
-  */
-
   const columns =
     await env.DB.prepare(`
       PRAGMA table_info(task_submissions)
@@ -522,16 +515,39 @@ async function getCurrentUser(
         s.id,
         s.user_id,
         s.expires_at,
+
         u.id AS user_id_real,
         u.mobile,
         u.referral_id,
         u.referred_by,
         u.status,
-        u.created_at
+        u.created_at,
+
+        COALESCE(
+          w.balance,
+          0
+        ) AS balance,
+
+        COALESCE(
+          w.total_earned,
+          0
+        ) AS total_earned,
+
+        COALESCE(
+          w.total_withdrawn,
+          0
+        ) AS total_withdrawn
+
       FROM sessions s
+
       JOIN users u
         ON u.id = s.user_id
+
+      LEFT JOIN wallets w
+        ON w.user_id = u.id
+
       WHERE s.id = ?
+
       LIMIT 1
     `)
       .bind(sessionId)
@@ -563,11 +579,36 @@ async function getCurrentUser(
 
   return {
     id: session.user_id_real,
-    mobile: session.mobile,
-    referral_id: session.referral_id,
-    referred_by: session.referred_by,
-    status: session.status,
-    created_at: session.created_at
+
+    mobile:
+      session.mobile,
+
+    referral_id:
+      session.referral_id,
+
+    referred_by:
+      session.referred_by,
+
+    status:
+      session.status,
+
+    created_at:
+      session.created_at,
+
+    balance:
+      Number(
+        session.balance || 0
+      ),
+
+    total_earned:
+      Number(
+        session.total_earned || 0
+      ),
+
+    total_withdrawn:
+      Number(
+        session.total_withdrawn || 0
+      )
   };
 }
 
@@ -1331,6 +1372,7 @@ async function activateFreeVipForTesting(
       plan.validity_days,
       startedAt,
       expiresAt,
+      "active",
       startedAt
     )
     .run();
@@ -2492,13 +2534,6 @@ async function approveTaskSubmission(
     `task_reward_${submission.id}`;
 
   try {
-
-    /*
-      All reward operations are kept inside one D1 batch.
-
-      The deterministic transaction ID means the same
-      submission cannot create a second wallet transaction.
-    */
 
     await env.DB.batch([
 
