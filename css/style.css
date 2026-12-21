@@ -1,1 +1,348 @@
+/* =========================================================
+   PUREEARNX - GLOBAL STYLES
+========================================================= */
 
+* {
+  box-sizing: border-box;
+}
+
+html {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: Arial, Helvetica, sans-serif;
+  background: #f4f7f6;
+  color: #17201e;
+}
+
+
+/* =========================================================
+   COMMON
+========================================================= */
+
+.hidden {
+  display: none !important;
+}
+
+a {
+  text-decoration: none;
+  color: inherit;
+}
+
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+
+/* =========================================================
+   DASHBOARD
+========================================================= */
+
+.dashboard-page {
+  width: 100%;
+  max-width: 700px;
+  margin: 0 auto;
+  padding: 18px;
+}
+
+
+/* =========================================================
+   HEADER
+========================================================= */
+
+.dashboard-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  margin-bottom: 20px;
+}
+
+.brand {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  color: #0b3b35;
+}
+
+.welcome {
+  margin-top: 5px;
+  font-size: 14px;
+  color: #68736f;
+}
+
+.logout-btn {
+  border: 0;
+  border-radius: 10px;
+  padding: 10px 14px;
+  background: #ffffff;
+  color: #b42318;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+}
+
+
+/* =========================================================
+   LOADING
+========================================================= */
+
+.loading-box {
+  padding: 30px 20px;
+  text-align: center;
+  color: #68736f;
+  background: #ffffff;
+  border-radius: 16px;
+}
+
+
+/* =========================================================
+   WALLET CARD
+========================================================= */
+
+.wallet-card {
+  padding: 24px;
+  margin-bottom: 16px;
+  border-radius: 20px;
+  background: #0b3b35;
+  color: #ffffff;
+  box-shadow: 0 8px 25px rgba(11, 59, 53, 0.18);
+}
+
+.card-label {
+  font-size: 13px;
+  opacity: 0.8;
+}
+
+.balance {
+  margin-top: 7px;
+  font-size: 34px;
+  font-weight: 800;
+}
+
+.wallet-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 15px;
+  margin-top: 22px;
+  padding-top: 17px;
+  border-top: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.wallet-stats span {
+  display: block;
+  margin-bottom: 5px;
+  font-size: 11px;
+  opacity: 0.72;
+}
+
+.wallet-stats strong {
+  font-size: 15px;
+}
+
+
+/* =========================================================
+   SECTION CARD
+========================================================= */
+
+.section-card {
+  padding: 20px;
+  margin-bottom: 16px;
+  border-radius: 18px;
+  background: #ffffff;
+  box-shadow: 0 3px 15px rgba(0, 0, 0, 0.05);
+}
+
+.section-title {
+  margin-bottom: 16px;
+  font-size: 17px;
+  font-weight: 800;
+  color: #17201e;
+}
+
+
+/* =========================================================
+   VIP
+========================================================= */
+
+.vip-active {
+  padding: 15px;
+  border-radius: 13px;
+  background: #eef8f4;
+}
+
+.vip-name {
+  font-size: 17px;
+  font-weight: 800;
+  color: #0b3b35;
+}
+
+.vip-info {
+  margin-top: 7px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #68736f;
+}
+
+.vip-inactive {
+  padding: 15px;
+  border-radius: 13px;
+  background: #f8f8f8;
+  color: #68736f;
+  font-size: 14px;
+}
+
+
+/* =========================================================
+   TASK SUMMARY
+========================================================= */
+
+.task-summary {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.task-summary > div {
+  padding: 14px 8px;
+  text-align: center;
+  border-radius: 12px;
+  background: #f5f7f6;
+}
+
+.task-summary strong {
+  display: block;
+  margin-bottom: 5px;
+  font-size: 21px;
+  color: #0b3b35;
+}
+
+.task-summary span {
+  font-size: 11px;
+  color: #68736f;
+}
+
+
+/* =========================================================
+   BUTTON
+========================================================= */
+
+.primary-btn {
+  display: block;
+  width: 100%;
+  padding: 13px 16px;
+  border: 0;
+  border-radius: 11px;
+  background: #0b3b35;
+  color: #ffffff;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.primary-btn:active {
+  transform: scale(0.98);
+}
+
+
+/* =========================================================
+   QUICK MENU
+========================================================= */
+
+.menu-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.menu-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 90px;
+  padding: 12px 7px;
+  border-radius: 13px;
+  background: #f5f7f6;
+  text-align: center;
+}
+
+.menu-item span {
+  margin-bottom: 7px;
+  font-size: 24px;
+}
+
+.menu-item strong {
+  font-size: 12px;
+  color: #26312e;
+}
+
+
+/* =========================================================
+   ERROR
+========================================================= */
+
+.error-box {
+  padding: 22px;
+  border-radius: 16px;
+  background: #fff1f0;
+  color: #8a1c13;
+}
+
+.error-box p {
+  margin: 8px 0 18px;
+  font-size: 14px;
+}
+
+
+/* =========================================================
+   MOBILE
+========================================================= */
+
+@media (max-width: 420px) {
+
+  .dashboard-page {
+    padding: 14px;
+  }
+
+  .wallet-card {
+    padding: 20px;
+  }
+
+  .balance {
+    font-size: 30px;
+  }
+
+  .section-card {
+    padding: 17px;
+  }
+
+  .menu-grid {
+    gap: 8px;
+  }
+
+  .menu-item {
+    min-height: 82px;
+  }
+
+}
+
+
+/* =========================================================
+   LARGER SCREENS
+========================================================= */
+
+@media (min-width: 701px) {
+
+  .dashboard-page {
+    padding-top: 35px;
+  }
+
+}
