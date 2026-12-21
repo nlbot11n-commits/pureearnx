@@ -1,6 +1,9 @@
 const SESSION_COOKIE = "pureearnx_session";
 const SESSION_MAX_AGE = 60 * 60 * 24 * 7;
 
+const ADMIN_SESSION_COOKIE = "pureearnx_admin_session";
+const ADMIN_SESSION_MAX_AGE = 60 * 60 * 24 * 7;
+
 const PBKDF2_ITERATIONS = 100000;
 
 
@@ -132,6 +135,32 @@ function clearSessionCookie() {
 
   return [
     `${SESSION_COOKIE}=`,
+    "Path=/",
+    "HttpOnly",
+    "Secure",
+    "SameSite=Lax",
+    "Max-Age=0"
+  ].join("; ");
+}
+
+
+function adminSessionCookie(token) {
+
+  return [
+    `${ADMIN_SESSION_COOKIE}=${encodeURIComponent(token)}`,
+    "Path=/",
+    "HttpOnly",
+    "Secure",
+    "SameSite=Lax",
+    `Max-Age=${ADMIN_SESSION_MAX_AGE}`
+  ].join("; ");
+}
+
+
+function clearAdminSessionCookie() {
+
+  return [
+    `${ADMIN_SESSION_COOKIE}=`,
     "Path=/",
     "HttpOnly",
     "Secure",
@@ -302,7 +331,7 @@ async function verifyPassword(
 
 
 /* =========================================================
-   AUTH TABLES
+   CUSTOMER AUTH TABLES
 ========================================================= */
 
 async function ensureAuthTables(env) {
@@ -324,6 +353,33 @@ async function ensureAuthTables(env) {
   await env.DB.prepare(`
     CREATE INDEX IF NOT EXISTS idx_sessions_expires_at
     ON sessions(expires_at)
+  `).run();
+}
+
+
+/* =========================================================
+   ADMIN AUTH TABLES
+========================================================= */
+
+async function ensureAdminAuthTables(env) {
+
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS admin_sessions (
+      id TEXT PRIMARY KEY,
+      admin_id TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )
+  `).run();
+
+  await env.DB.prepare(`
+    CREATE INDEX IF NOT EXISTS idx_admin_sessions_admin_id
+    ON admin_sessions(admin_id)
+  `).run();
+
+  await env.DB.prepare(`
+    CREATE INDEX IF NOT EXISTS idx_admin_sessions_expires_at
+    ON admin_sessions(expires_at)
   `).run();
 }
 
@@ -360,7 +416,7 @@ function isValidBangladeshMobile(
 
 
 /* =========================================================
-   CREATE SESSION
+   CREATE CUSTOMER SESSION
 ========================================================= */
 
 async function createSession(
@@ -401,7 +457,7 @@ async function createSession(
 
 
 /* =========================================================
-   CURRENT USER
+   CURRENT CUSTOMER
 ========================================================= */
 
 async function getCurrentUser(
@@ -473,6 +529,220 @@ async function getCurrentUser(
     referred_by: session.referred_by,
     status: session.status,
     created_at: session.created_at
+  };
+}
+
+
+/* =========================================================
+   CREATE ADMIN SESSION
+========================================================= */
+
+async function createAdminSession(
+  env,
+  adminId
+) {
+
+  await ensureAdminAuthTables(env);
+
+  const sessionId =
+    randomId("admin_sess_");
+
+  const expiresAt =
+    new Date(
+      Date.now() +
+      ADMIN_SESSION_MAX_AGE * 1000
+    ).toISOString();
+
+  await env.DB.prepare(`
+    INSERT INTO admin_sessions (
+      id,
+      admin_id,
+      expires_at,
+      created_at
+    )
+    VALUES (?, ?, ?, ?)
+  `)
+    .bind(
+      sessionId,
+      adminId,
+      expiresAt,
+      nowISO()
+    )
+    .run();
+
+  return sessionId;
+}
+
+
+/* =========================================================
+   CURRENT ADMIN
+========================================================= */
+
+async function getCurrentAdmin(
+  request,
+  env
+) {
+
+  await ensureAdminAuthTables(env);
+
+  const sessionId =
+    getCookie(
+      request,
+      ADMIN_SESSION_COOKIE
+    );
+
+  if (!sessionId) {
+    return null;
+  }
+
+  const session =
+    await env.DB.prepare(`
+      SELECT
+        s.id,
+        s.admin_id,
+        s.expires_at,
+        a.id AS admin_id_real,
+        a.username,
+        a.status,
+        a.created_at
+      FROM admin_sessions s
+      JOIN admin_users a
+        ON a.id = s.admin_id
+      WHERE s.id = ?
+      LIMIT 1
+    `)
+      .bind(sessionId)
+      .first();
+
+  if (!session) {
+    return null;
+  }
+
+  if (
+    new Date(
+      session.expires_at
+    ).getTime() <= Date.now()
+  ) {
+
+    await env.DB.prepare(`
+      DELETE FROM admin_sessions
+      WHERE id = ?
+    `)
+      .bind(sessionId)
+      .run();
+
+    return null;
+  }
+
+  if (session.status !== "active") {
+    return null;
+  }
+
+  return {
+    id: session.admin_id_real,
+    username: session.username,
+    status: session.status,
+    created_at: session.created_at
+  };
+}
+
+
+/* =========================================================
+   ADMIN LOGIN
+========================================================= */
+
+async function loginAdmin(
+  env,
+  body
+) {
+
+  const username =
+    clean(body.username);
+
+  const password =
+    String(body.password || "");
+
+  if (!username) {
+
+    return {
+      success: false,
+      error:
+        "Username is required."
+    };
+  }
+
+  if (!password) {
+
+    return {
+      success: false,
+      error:
+        "Password is required."
+    };
+  }
+
+  const admin =
+    await env.DB.prepare(`
+      SELECT
+        id,
+        username,
+        password_hash,
+        status,
+        created_at
+      FROM admin_users
+      WHERE username = ?
+      LIMIT 1
+    `)
+      .bind(username)
+      .first();
+
+  if (!admin) {
+
+    return {
+      success: false,
+      error:
+        "Invalid username or password."
+    };
+  }
+
+  if (admin.status !== "active") {
+
+    return {
+      success: false,
+      error:
+        "This admin account is not active."
+    };
+  }
+
+  const valid =
+    await verifyPassword(
+      password,
+      admin.password_hash
+    );
+
+  if (!valid) {
+
+    return {
+      success: false,
+      error:
+        "Invalid username or password."
+    };
+  }
+
+  const sessionId =
+    await createAdminSession(
+      env,
+      admin.id
+    );
+
+  return {
+    success: true,
+    sessionId,
+    admin: {
+      id: admin.id,
+      username: admin.username,
+      status: admin.status,
+      created_at: admin.created_at
+    }
   };
 }
 
@@ -1647,11 +1917,6 @@ async function submitTask(
     );
   }
 
-
-  /* =======================================================
-     DAILY VIP LIMIT
-  ======================================================= */
-
   const todayCount =
     await getTodayTaskCount(
       env,
@@ -1668,26 +1933,18 @@ async function submitTask(
     return json(
       {
         success: false,
-
         error:
           "You have reached your daily task limit.",
-
         daily_limit:
           Number(
             membership.task_limit
           ),
-
         completed:
           todayCount
       },
       400
     );
   }
-
-
-  /* =======================================================
-     TASK DAILY LIMIT
-  ======================================================= */
 
   if (
     Number(task.daily_limit || 0) > 0
@@ -1743,11 +2000,6 @@ async function submitTask(
     }
   }
 
-
-  /* =======================================================
-     DUPLICATE TASK CHECK
-  ======================================================= */
-
   const existingSubmission =
     await getTaskSubmissionToday(
       env,
@@ -1762,18 +2014,12 @@ async function submitTask(
         success: false,
         error:
           "You have already submitted this task today.",
-
         submission:
           existingSubmission
       },
       400
     );
   }
-
-
-  /* =======================================================
-     READ PROOF
-  ======================================================= */
 
   let body = {};
 
@@ -1802,7 +2048,6 @@ async function submitTask(
       body.proof_text
     );
 
-
   if (
     Number(task.proof_required) === 1 &&
     !proof
@@ -1818,7 +2063,6 @@ async function submitTask(
     );
   }
 
-
   if (proof.length > 5000) {
 
     return json(
@@ -1830,11 +2074,6 @@ async function submitTask(
       400
     );
   }
-
-
-  /* =======================================================
-     SERVER-CONTROLLED REWARD
-  ======================================================= */
 
   const reward =
     Number(
@@ -1855,11 +2094,6 @@ async function submitTask(
       500
     );
   }
-
-
-  /* =======================================================
-     INSERT SUBMISSION
-  ======================================================= */
 
   const submissionId =
     randomId("sub_");
@@ -1916,7 +2150,6 @@ async function submitTask(
     );
   }
 
-
   return json({
     success: true,
 
@@ -1943,6 +2176,567 @@ async function submitTask(
 
 
 /* =========================================================
+   ADMIN TASK SUBMISSIONS
+========================================================= */
+
+async function listAdminTaskSubmissions(
+  request,
+  env
+) {
+
+  const admin =
+    await getCurrentAdmin(
+      request,
+      env
+    );
+
+  if (!admin) {
+
+    return json(
+      {
+        success: false,
+        error:
+          "Admin authentication required."
+      },
+      401
+    );
+  }
+
+  const url =
+    new URL(request.url);
+
+  const status =
+    clean(
+      url.searchParams.get("status") ||
+      "pending"
+    );
+
+  const allowedStatuses =
+    new Set([
+      "pending",
+      "approved",
+      "rejected",
+      "all"
+    ]);
+
+  if (!allowedStatuses.has(status)) {
+
+    return json(
+      {
+        success: false,
+        error:
+          "Invalid submission status."
+      },
+      400
+    );
+  }
+
+  let result;
+
+  if (status === "all") {
+
+    result =
+      await env.DB.prepare(`
+        SELECT
+          ts.id,
+          ts.task_id,
+          ts.user_id,
+          ts.proof,
+          ts.status,
+          ts.reward,
+          ts.reviewed_by,
+          ts.reviewed_at,
+          ts.created_at,
+          t.title AS task_title,
+          t.task_type,
+          t.target_url,
+          u.mobile AS user_mobile
+        FROM task_submissions ts
+        LEFT JOIN tasks t
+          ON t.id = ts.task_id
+        LEFT JOIN users u
+          ON u.id = ts.user_id
+        ORDER BY
+          CASE
+            WHEN ts.status = 'pending' THEN 0
+            ELSE 1
+          END,
+          ts.created_at DESC
+        LIMIT 200
+      `)
+        .all();
+
+  } else {
+
+    result =
+      await env.DB.prepare(`
+        SELECT
+          ts.id,
+          ts.task_id,
+          ts.user_id,
+          ts.proof,
+          ts.status,
+          ts.reward,
+          ts.reviewed_by,
+          ts.reviewed_at,
+          ts.created_at,
+          t.title AS task_title,
+          t.task_type,
+          t.target_url,
+          u.mobile AS user_mobile
+        FROM task_submissions ts
+        LEFT JOIN tasks t
+          ON t.id = ts.task_id
+        LEFT JOIN users u
+          ON u.id = ts.user_id
+        WHERE ts.status = ?
+        ORDER BY ts.created_at ASC
+        LIMIT 200
+      `)
+        .bind(status)
+        .all();
+  }
+
+  return json({
+    success: true,
+    submissions:
+      result.results || []
+  });
+}
+
+
+/* =========================================================
+   ADMIN APPROVE TASK
+========================================================= */
+
+async function approveTaskSubmission(
+  request,
+  env,
+  submissionId
+) {
+
+  const admin =
+    await getCurrentAdmin(
+      request,
+      env
+    );
+
+  if (!admin) {
+
+    return json(
+      {
+        success: false,
+        error:
+          "Admin authentication required."
+      },
+      401
+    );
+  }
+
+  const submission =
+    await env.DB.prepare(`
+      SELECT
+        id,
+        task_id,
+        user_id,
+        reward,
+        status
+      FROM task_submissions
+      WHERE id = ?
+      LIMIT 1
+    `)
+      .bind(submissionId)
+      .first();
+
+  if (!submission) {
+
+    return json(
+      {
+        success: false,
+        error:
+          "Submission not found."
+      },
+      404
+    );
+  }
+
+  if (submission.status !== "pending") {
+
+    return json(
+      {
+        success: false,
+        error:
+          "This submission has already been reviewed.",
+        status:
+          submission.status
+      },
+      400
+    );
+  }
+
+  const reward =
+    Number(
+      submission.reward || 0
+    );
+
+  if (
+    !Number.isFinite(reward) ||
+    reward < 0
+  ) {
+
+    return json(
+      {
+        success: false,
+        error:
+          "Invalid submission reward."
+      },
+      500
+    );
+  }
+
+  const reviewedAt =
+    nowISO();
+
+  const transactionId =
+    `task_reward_${submission.id}`;
+
+  try {
+
+    /*
+      The deterministic transaction ID prevents
+      the same submission from being paid twice.
+    */
+
+    await env.DB.batch([
+
+      env.DB.prepare(`
+        INSERT OR IGNORE INTO wallets (
+          user_id,
+          balance,
+          total_earned,
+          total_withdrawn,
+          updated_at
+        )
+        VALUES (?, 0, 0, 0, ?)
+      `)
+        .bind(
+          submission.user_id,
+          reviewedAt
+        ),
+
+      env.DB.prepare(`
+        UPDATE wallets
+        SET
+          balance = balance + ?,
+          total_earned = total_earned + ?,
+          updated_at = ?
+        WHERE user_id = ?
+          AND EXISTS (
+            SELECT 1
+            FROM task_submissions
+            WHERE id = ?
+              AND status = 'pending'
+          )
+      `)
+        .bind(
+          reward,
+          reward,
+          reviewedAt,
+          submission.user_id,
+          submission.id
+        ),
+
+      env.DB.prepare(`
+        INSERT INTO wallet_transactions (
+          id,
+          user_id,
+          type,
+          amount,
+          balance_before,
+          balance_after,
+          reference_type,
+          reference_id,
+          description,
+          created_at
+        )
+        SELECT
+          ?,
+          user_id,
+          'task_reward',
+          ?,
+          balance - ?,
+          balance,
+          'task_submission',
+          ?,
+          'Task reward approved',
+          ?
+        FROM wallets
+        WHERE user_id = ?
+          AND EXISTS (
+            SELECT 1
+            FROM task_submissions
+            WHERE id = ?
+              AND status = 'pending'
+          )
+      `)
+        .bind(
+          transactionId,
+          reward,
+          reward,
+          submission.id,
+          reviewedAt,
+          submission.user_id,
+          submission.id
+        ),
+
+      env.DB.prepare(`
+        UPDATE task_submissions
+        SET
+          status = 'approved',
+          reviewed_by = ?,
+          reviewed_at = ?
+        WHERE id = ?
+          AND status = 'pending'
+      `)
+        .bind(
+          admin.id,
+          reviewedAt,
+          submission.id
+        ),
+
+      env.DB.prepare(`
+        INSERT INTO admin_logs (
+          id,
+          admin_id,
+          action,
+          target_type,
+          target_id,
+          details,
+          created_at
+        )
+        VALUES (
+          ?,
+          ?,
+          'approve_task_submission',
+          'task_submission',
+          ?,
+          ?,
+          ?
+        )
+      `)
+        .bind(
+          randomId("log_"),
+          admin.id,
+          submission.id,
+          `Approved task reward: ${reward} BDT`,
+          reviewedAt
+        )
+    ]);
+
+  } catch (error) {
+
+    return json(
+      {
+        success: false,
+        error:
+          error?.message ||
+          "Could not approve submission."
+      },
+      500
+    );
+  }
+
+  return json({
+    success: true,
+    message:
+      "Task submission approved and reward credited.",
+    submission_id:
+      submission.id,
+    reward
+  });
+}
+
+
+/* =========================================================
+   ADMIN REJECT TASK
+========================================================= */
+
+async function rejectTaskSubmission(
+  request,
+  env,
+  submissionId
+) {
+
+  const admin =
+    await getCurrentAdmin(
+      request,
+      env
+    );
+
+  if (!admin) {
+
+    return json(
+      {
+        success: false,
+        error:
+          "Admin authentication required."
+      },
+      401
+    );
+  }
+
+  let body = {};
+
+  try {
+
+    body =
+      await readJSON(
+        request
+      );
+
+  } catch {
+
+    return json(
+      {
+        success: false,
+        error:
+          "Invalid JSON request."
+      },
+      400
+    );
+  }
+
+  const note =
+    clean(
+      body.note ||
+      body.reason
+    );
+
+  if (note.length > 1000) {
+
+    return json(
+      {
+        success: false,
+        error:
+          "Rejection reason is too long."
+      },
+      400
+    );
+  }
+
+  const submission =
+    await env.DB.prepare(`
+      SELECT
+        id,
+        status
+      FROM task_submissions
+      WHERE id = ?
+      LIMIT 1
+    `)
+      .bind(submissionId)
+      .first();
+
+  if (!submission) {
+
+    return json(
+      {
+        success: false,
+        error:
+          "Submission not found."
+      },
+      404
+    );
+  }
+
+  if (submission.status !== "pending") {
+
+    return json(
+      {
+        success: false,
+        error:
+          "This submission has already been reviewed.",
+        status:
+          submission.status
+      },
+      400
+    );
+  }
+
+  const reviewedAt =
+    nowISO();
+
+  try {
+
+    await env.DB.batch([
+
+      env.DB.prepare(`
+        UPDATE task_submissions
+        SET
+          status = 'rejected',
+          reviewed_by = ?,
+          reviewed_at = ?
+        WHERE id = ?
+          AND status = 'pending'
+      `)
+        .bind(
+          admin.id,
+          reviewedAt,
+          submission.id
+        ),
+
+      env.DB.prepare(`
+        INSERT INTO admin_logs (
+          id,
+          admin_id,
+          action,
+          target_type,
+          target_id,
+          details,
+          created_at
+        )
+        VALUES (
+          ?,
+          ?,
+          'reject_task_submission',
+          'task_submission',
+          ?,
+          ?,
+          ?
+        )
+      `)
+        .bind(
+          randomId("log_"),
+          admin.id,
+          submission.id,
+          note || "Submission rejected.",
+          reviewedAt
+        )
+    ]);
+
+  } catch (error) {
+
+    return json(
+      {
+        success: false,
+        error:
+          error?.message ||
+          "Could not reject submission."
+      },
+      500
+    );
+  }
+
+  return json({
+    success: true,
+    message:
+      "Task submission rejected.",
+    submission_id:
+      submission.id
+  });
+}
+
+
+/* =========================================================
    ESCAPE HTML
 ========================================================= */
 
@@ -1959,7 +2753,6 @@ function escapeHtml(value) {
 
 /* =========================================================
    OLD HOME PAGE
-   KEPT FOR SAFETY / FALLBACK
 ========================================================= */
 
 function homePage() {
@@ -1972,17 +2765,10 @@ function homePage() {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PUREEARNX</title>
 </head>
-
 <body style="font-family:Arial;padding:30px;text-align:center">
-
 <h1>PUREEARNX</h1>
-
 <p>The new frontend is loading.</p>
-
-<a href="/index.html">
-Open PUREEARNX
-</a>
-
+<a href="/index.html">Open PUREEARNX</a>
 </body>
 </html>
 `);
@@ -1991,7 +2777,6 @@ Open PUREEARNX
 
 /* =========================================================
    OLD DASHBOARD PAGE
-   KEPT FOR SAFETY / FALLBACK
 ========================================================= */
 
 async function dashboardPage(
@@ -2032,7 +2817,6 @@ async function dashboardPage(
 
 /* =========================================================
    OLD TASKS PAGE
-   KEPT FOR SAFETY / FALLBACK
 ========================================================= */
 
 async function tasksPage(
@@ -2098,7 +2882,7 @@ async function serveAsset(
 
 
 /* =========================================================
-   PRIVATE FRONTEND PAGES
+   PRIVATE CUSTOMER FRONTEND PAGES
 ========================================================= */
 
 const PRIVATE_FRONTEND_PAGES = new Set([
@@ -2115,7 +2899,16 @@ const PRIVATE_FRONTEND_PAGES = new Set([
 
 
 /* =========================================================
-   FRONTEND PAGE AUTH
+   PRIVATE ADMIN FRONTEND PAGES
+========================================================= */
+
+const PRIVATE_ADMIN_FRONTEND_PAGES = new Set([
+  "/admin-dashboard.html"
+]);
+
+
+/* =========================================================
+   CUSTOMER FRONTEND AUTH
 ========================================================= */
 
 async function servePrivateFrontendPage(
@@ -2137,6 +2930,41 @@ async function servePrivateFrontendPage(
         status: 302,
         headers: {
           Location: "/"
+        }
+      }
+    );
+  }
+
+  return await serveAsset(
+    request,
+    env
+  );
+}
+
+
+/* =========================================================
+   ADMIN FRONTEND AUTH
+========================================================= */
+
+async function servePrivateAdminFrontendPage(
+  request,
+  env
+) {
+
+  const admin =
+    await getCurrentAdmin(
+      request,
+      env
+    );
+
+  if (!admin) {
+
+    return new Response(
+      "",
+      {
+        status: 302,
+        headers: {
+          Location: "/admin.html"
         }
       }
     );
@@ -2219,7 +3047,105 @@ export default {
 
 
       /* =====================================================
-         DASHBOARD SHORT URL
+         ADMIN LOGIN PAGE
+      ===================================================== */
+
+      if (
+        path === "/admin.html"
+      ) {
+
+        const admin =
+          await getCurrentAdmin(
+            request,
+            env
+          );
+
+        if (admin) {
+
+          return new Response(
+            "",
+            {
+              status: 302,
+              headers: {
+                Location:
+                  "/admin-dashboard.html"
+              }
+            }
+          );
+        }
+
+        const asset =
+          await serveAsset(
+            request,
+            env
+          );
+
+        if (asset) {
+          return asset;
+        }
+
+        return html(
+          `
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PUREEARNX Admin</title>
+</head>
+<body style="font-family:Arial;padding:40px;text-align:center">
+<h1>Admin Login</h1>
+<p>Admin login page unavailable.</p>
+</body>
+</html>
+          `,
+          404
+        );
+      }
+
+
+      /* =====================================================
+         ADMIN DASHBOARD
+      ===================================================== */
+
+      if (
+        PRIVATE_ADMIN_FRONTEND_PAGES.has(
+          path
+        )
+      ) {
+
+        const asset =
+          await servePrivateAdminFrontendPage(
+            request,
+            env
+          );
+
+        if (asset) {
+          return asset;
+        }
+
+        return html(
+          `
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PUREEARNX Admin</title>
+</head>
+<body style="font-family:Arial;padding:40px;text-align:center">
+<h1>Admin Dashboard unavailable</h1>
+<a href="/admin.html">Admin Login</a>
+</body>
+</html>
+          `,
+          404
+        );
+      }
+
+
+      /* =====================================================
+         CUSTOMER DASHBOARD SHORT URL
       ===================================================== */
 
       if (
@@ -2258,7 +3184,7 @@ export default {
 
 
       /* =====================================================
-         TASKS SHORT URL
+         CUSTOMER TASKS SHORT URL
       ===================================================== */
 
       if (
@@ -2297,7 +3223,7 @@ export default {
 
 
       /* =====================================================
-         PRIVATE STATIC PAGES
+         PRIVATE CUSTOMER STATIC PAGES
       ===================================================== */
 
       if (
@@ -2359,6 +3285,217 @@ export default {
 
 
       /* =====================================================
+         ADMIN LOGIN
+      ===================================================== */
+
+      if (
+        path === "/api/admin/login" &&
+        method === "POST"
+      ) {
+
+        let body = {};
+
+        try {
+
+          body =
+            await readJSON(
+              request
+            );
+
+        } catch {
+
+          return json(
+            {
+              success: false,
+              error:
+                "Invalid JSON request."
+            },
+            400
+          );
+        }
+
+        const result =
+          await loginAdmin(
+            env,
+            body
+          );
+
+        if (!result.success) {
+
+          return json(
+            result,
+            401
+          );
+        }
+
+        return json(
+          {
+            success: true,
+            message:
+              "Admin login successful.",
+            admin:
+              result.admin
+          },
+          200,
+          {
+            "Set-Cookie":
+              adminSessionCookie(
+                result.sessionId
+              )
+          }
+        );
+      }
+
+
+      /* =====================================================
+         ADMIN ME
+      ===================================================== */
+
+      if (
+        path === "/api/admin/me" &&
+        method === "GET"
+      ) {
+
+        const admin =
+          await getCurrentAdmin(
+            request,
+            env
+          );
+
+        if (!admin) {
+
+          return json(
+            {
+              success: false,
+              error:
+                "Admin authentication required."
+            },
+            401
+          );
+        }
+
+        return json({
+          success: true,
+          admin
+        });
+      }
+
+
+      /* =====================================================
+         ADMIN LOGOUT
+      ===================================================== */
+
+      if (
+        path === "/api/admin/logout" &&
+        method === "POST"
+      ) {
+
+        await ensureAdminAuthTables(
+          env
+        );
+
+        const sessionId =
+          getCookie(
+            request,
+            ADMIN_SESSION_COOKIE
+          );
+
+        if (sessionId) {
+
+          await env.DB.prepare(`
+            DELETE FROM admin_sessions
+            WHERE id = ?
+          `)
+            .bind(sessionId)
+            .run();
+        }
+
+        return json(
+          {
+            success: true,
+            message:
+              "Admin logged out successfully."
+          },
+          200,
+          {
+            "Set-Cookie":
+              clearAdminSessionCookie()
+          }
+        );
+      }
+
+
+      /* =====================================================
+         ADMIN TASK SUBMISSIONS
+      ===================================================== */
+
+      if (
+        path === "/api/admin/task-submissions" &&
+        method === "GET"
+      ) {
+
+        return listAdminTaskSubmissions(
+          request,
+          env
+        );
+      }
+
+
+      /* =====================================================
+         ADMIN APPROVE TASK SUBMISSION
+      ===================================================== */
+
+      const adminApproveMatch =
+        path.match(
+          /^\/api\/admin\/task-submissions\/([^/]+)\/approve$/
+        );
+
+      if (
+        adminApproveMatch &&
+        method === "POST"
+      ) {
+
+        const submissionId =
+          decodeURIComponent(
+            adminApproveMatch[1]
+          );
+
+        return approveTaskSubmission(
+          request,
+          env,
+          submissionId
+        );
+      }
+
+
+      /* =====================================================
+         ADMIN REJECT TASK SUBMISSION
+      ===================================================== */
+
+      const adminRejectMatch =
+        path.match(
+          /^\/api\/admin\/task-submissions\/([^/]+)\/reject$/
+        );
+
+      if (
+        adminRejectMatch &&
+        method === "POST"
+      ) {
+
+        const submissionId =
+          decodeURIComponent(
+            adminRejectMatch[1]
+          );
+
+        return rejectTaskSubmission(
+          request,
+          env,
+          submissionId
+        );
+      }
+
+
+      /* =====================================================
          REGISTER
       ===================================================== */
 
@@ -2404,7 +3541,7 @@ export default {
 
 
       /* =====================================================
-         LOGIN
+         CUSTOMER LOGIN
       ===================================================== */
 
       if (
@@ -2467,7 +3604,7 @@ export default {
 
 
       /* =====================================================
-         AUTH ME
+         CUSTOMER AUTH ME
       ===================================================== */
 
       if (
@@ -2483,7 +3620,7 @@ export default {
 
 
       /* =====================================================
-         LOGOUT
+         CUSTOMER LOGOUT
       ===================================================== */
 
       if (
@@ -2778,7 +3915,6 @@ export default {
 
       /* =====================================================
          PUBLIC STATIC ASSETS
-         CSS / JS / OTHER ASSETS
       ===================================================== */
 
       const asset =
@@ -2800,44 +3936,17 @@ export default {
       return html(
         `
 <!doctype html>
-
 <html>
-
 <head>
-
 <meta charset="utf-8">
-
-<meta
-  name="viewport"
-  content="width=device-width,initial-scale=1"
->
-
-<title>
-404 — PUREEARNX
-</title>
-
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>404 — PUREEARNX</title>
 </head>
-
-<body style="
-font-family:Arial;
-padding:40px;
-text-align:center;
-">
-
-<h1>
-404
-</h1>
-
-<p>
-Page not found.
-</p>
-
-<a href="/">
-Go Home
-</a>
-
+<body style="font-family:Arial;padding:40px;text-align:center;">
+<h1>404</h1>
+<p>Page not found.</p>
+<a href="/">Go Home</a>
 </body>
-
 </html>
         `,
         404
@@ -2848,10 +3957,8 @@ Go Home
       return json(
         {
           success: false,
-
           error:
             "Internal server error.",
-
           detail:
             error?.message ||
             String(error)
