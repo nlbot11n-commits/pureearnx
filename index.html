@@ -5,114 +5,72 @@
 
   <meta
     name="viewport"
-    content="width=device-width,initial-scale=1,viewport-fit=cover"
+    content="width=device-width, initial-scale=1, viewport-fit=cover"
   >
 
   <meta
     name="theme-color"
-    content="#ff7a00"
+    content="#ff6a00"
   >
 
-  <meta
-    name="description"
-    content="PUREEARNX community earning platform"
-  >
-
-  <title>PUREEARNX</title>
+  <title>PUREEARNX — Login & Register</title>
 
   <style>
-
     * {
       box-sizing: border-box;
-      margin: 0;
-      padding: 0;
     }
 
     body {
+      margin: 0;
       min-height: 100vh;
-      font-family:
-        Arial,
-        Helvetica,
-        sans-serif;
+      font-family: Arial, sans-serif;
       background:
-        linear-gradient(
-          145deg,
-          #fff7ef,
-          #f5f7fb
-        );
-      color: #172033;
+        linear-gradient(135deg, #fff7f0, #f5f7fa);
+      color: #222;
+      padding: 20px;
     }
 
-    button,
-    input {
-      font: inherit;
-    }
-
-    .app {
+    .page {
       width: 100%;
-      max-width: 520px;
-      min-height: 100vh;
-      margin: auto;
-      padding: 22px 16px 40px;
+      max-width: 430px;
+      margin: 0 auto;
+      min-height: calc(100vh - 40px);
+      display: flex;
+      align-items: center;
+    }
+
+    .card {
+      width: 100%;
+      background: #fff;
+      border-radius: 24px;
+      padding: 28px 22px;
+      box-shadow: 0 15px 45px rgba(0, 0, 0, .09);
     }
 
     .brand {
       text-align: center;
-      padding: 22px 0 28px;
+      margin-bottom: 24px;
     }
 
     .logo {
-      width: 72px;
-      height: 72px;
-      margin: 0 auto 14px;
-
-      display: flex;
-      align-items: center;
-      justify-content: center;
-
-      border-radius: 22px;
-
-      background: #ff7a00;
-      color: #fff;
-
-      font-size: 27px;
-      font-weight: 800;
-
-      box-shadow:
-        0 12px 25px
-        rgba(255,122,0,.22);
+      font-size: 32px;
+      font-weight: 900;
+      letter-spacing: -1px;
+      color: #ff6a00;
     }
 
-    .brand h1 {
-      font-size: 30px;
-      letter-spacing: .5px;
-    }
-
-    .brand p {
-      margin-top: 7px;
-      color: #667085;
+    .tagline {
+      margin-top: 6px;
+      color: #777;
       font-size: 14px;
-    }
-
-    .card {
-      background: #fff;
-      border-radius: 22px;
-      padding: 22px;
-
-      box-shadow:
-        0 12px 35px
-        rgba(16,24,40,.07);
     }
 
     .tabs {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 8px;
-
-      background: #f2f4f7;
-      padding: 5px;
-      border-radius: 14px;
-
+      background: #f1f2f4;
+      padding: 4px;
+      border-radius: 12px;
       margin-bottom: 22px;
     }
 
@@ -120,21 +78,17 @@
       border: 0;
       background: transparent;
       padding: 12px;
-      border-radius: 10px;
-
+      border-radius: 9px;
+      font-size: 15px;
       font-weight: 700;
-      color: #667085;
-
       cursor: pointer;
+      color: #777;
     }
 
     .tab.active {
       background: #fff;
-      color: #ff7a00;
-
-      box-shadow:
-        0 2px 8px
-        rgba(0,0,0,.06);
+      color: #ff6a00;
+      box-shadow: 0 2px 8px rgba(0,0,0,.06);
     }
 
     .form {
@@ -145,84 +99,56 @@
       display: block;
     }
 
-    .form h2 {
-      font-size: 22px;
-      margin-bottom: 7px;
-    }
-
-    .form-description {
-      color: #667085;
-      font-size: 14px;
-      line-height: 1.5;
-      margin-bottom: 20px;
-    }
-
     .field {
       margin-bottom: 15px;
     }
 
-    .field label {
+    label {
       display: block;
       margin-bottom: 7px;
-
       font-size: 13px;
       font-weight: 700;
-      color: #344054;
+      color: #444;
     }
 
-    .field input {
+    input {
       width: 100%;
-
-      border: 1px solid #d0d5dd;
-      border-radius: 13px;
-
-      padding: 13px 14px;
-
+      border: 1px solid #ddd;
+      border-radius: 12px;
+      padding: 14px;
+      font-size: 15px;
       outline: none;
-
       background: #fff;
-      color: #101828;
     }
 
-    .field input:focus {
-      border-color: #ff7a00;
-
-      box-shadow:
-        0 0 0 3px
-        rgba(255,122,0,.10);
+    input:focus {
+      border-color: #ff6a00;
+      box-shadow: 0 0 0 3px rgba(255,106,0,.10);
     }
 
-    .primary {
+    .btn {
       width: 100%;
       border: 0;
-
-      padding: 14px;
-
-      border-radius: 13px;
-
-      background: #ff7a00;
+      border-radius: 12px;
+      padding: 15px;
+      background: #ff6a00;
       color: #fff;
-
+      font-size: 16px;
       font-weight: 800;
-
       cursor: pointer;
-
       margin-top: 5px;
     }
 
-    .primary:disabled {
+    .btn:disabled {
       opacity: .6;
       cursor: not-allowed;
     }
 
     .message {
       display: none;
-
-      margin-bottom: 16px;
-      padding: 12px 14px;
-
-      border-radius: 12px;
-
+      margin-bottom: 15px;
+      padding: 12px;
+      border-radius: 10px;
       font-size: 13px;
       line-height: 1.5;
     }
@@ -232,645 +158,503 @@
     }
 
     .message.error {
-      background: #fef3f2;
-      color: #b42318;
+      background: #fff0f0;
+      color: #b00020;
     }
 
     .message.success {
-      background: #ecfdf3;
-      color: #067647;
+      background: #effaf2;
+      color: #16753b;
     }
 
-    .note {
+    .small {
       margin-top: 18px;
-
       text-align: center;
-
-      color: #98a2b3;
+      color: #999;
       font-size: 12px;
       line-height: 1.5;
     }
-
   </style>
 </head>
 
 <body>
 
-  <main class="app">
+<div class="page">
 
-    <header class="brand">
+  <main class="card">
 
-      <div class="logo">
-        PX
+    <div class="brand">
+      <div class="logo">PUREEARNX</div>
+      <div class="tagline">
+        Earn • Refer • Grow
+      </div>
+    </div>
+
+    <div class="tabs">
+
+      <button
+        type="button"
+        class="tab active"
+        id="loginTab"
+      >
+        Login
+      </button>
+
+      <button
+        type="button"
+        class="tab"
+        id="registerTab"
+      >
+        Register
+      </button>
+
+    </div>
+
+    <div
+      id="message"
+      class="message"
+    ></div>
+
+    <!-- LOGIN -->
+
+    <form
+      id="loginForm"
+      class="form active"
+    >
+
+      <div class="field">
+        <label for="loginMobile">
+          Mobile Number
+        </label>
+
+        <input
+          id="loginMobile"
+          type="tel"
+          inputmode="numeric"
+          maxlength="11"
+          placeholder="01XXXXXXXXX"
+          autocomplete="tel"
+          required
+        >
       </div>
 
-      <h1>
-        PUREEARNX
-      </h1>
+      <div class="field">
+        <label for="loginPassword">
+          Password
+        </label>
 
-      <p>
-        Earn • Complete Tasks • Build Your Network
-      </p>
-
-    </header>
-
-    <section class="card">
-
-      <div class="tabs">
-
-        <button
-          type="button"
-          class="tab active"
-          id="loginTab"
+        <input
+          id="loginPassword"
+          type="password"
+          placeholder="Enter your password"
+          autocomplete="current-password"
+          required
         >
-          Login
-        </button>
-
-        <button
-          type="button"
-          class="tab"
-          id="registerTab"
-        >
-          Register
-        </button>
-
       </div>
 
-      <!-- LOGIN -->
-
-      <form
-        id="loginForm"
-        class="form active"
+      <button
+        id="loginButton"
+        class="btn"
+        type="submit"
       >
+        Login
+      </button>
 
-        <h2>
-          Welcome back
-        </h2>
+    </form>
 
-        <p class="form-description">
-          Login with your PUREEARNX mobile number.
-        </p>
 
-        <div
-          id="loginMessage"
-          class="message"
-        ></div>
+    <!-- REGISTER -->
 
-        <div class="field">
+    <form
+      id="registerForm"
+      class="form"
+    >
 
-          <label for="loginMobile">
-            Mobile Number
-          </label>
+      <div class="field">
+        <label for="registerMobile">
+          Mobile Number
+        </label>
 
-          <input
-            id="loginMobile"
-            type="tel"
-            inputmode="numeric"
-            autocomplete="tel"
-            placeholder="01XXXXXXXXX"
-            maxlength="11"
-            required
-          >
-
-        </div>
-
-        <div class="field">
-
-          <label for="loginPassword">
-            Password
-          </label>
-
-          <input
-            id="loginPassword"
-            type="password"
-            autocomplete="current-password"
-            placeholder="Enter password"
-            required
-          >
-
-        </div>
-
-        <button
-          type="submit"
-          class="primary"
-          id="loginButton"
+        <input
+          id="registerMobile"
+          type="tel"
+          inputmode="numeric"
+          maxlength="11"
+          placeholder="01XXXXXXXXX"
+          autocomplete="tel"
+          required
         >
-          Login
-        </button>
+      </div>
 
-      </form>
+      <div class="field">
+        <label for="registerPassword">
+          Password
+        </label>
 
+        <input
+          id="registerPassword"
+          type="password"
+          placeholder="Minimum 6 characters"
+          autocomplete="new-password"
+          minlength="6"
+          required
+        >
+      </div>
 
-      <!-- REGISTER -->
+      <div class="field">
+        <label for="confirmPassword">
+          Confirm Password
+        </label>
 
-      <form
-        id="registerForm"
-        class="form"
+        <input
+          id="confirmPassword"
+          type="password"
+          placeholder="Enter password again"
+          autocomplete="new-password"
+          minlength="6"
+          required
+        >
+      </div>
+
+      <div class="field">
+        <label for="referralId">
+          Referral ID
+          <span style="font-weight:400;color:#999;">
+            (optional)
+          </span>
+        </label>
+
+        <input
+          id="referralId"
+          type="tel"
+          inputmode="numeric"
+          maxlength="11"
+          placeholder="01XXXXXXXXX"
+        >
+      </div>
+
+      <button
+        id="registerButton"
+        class="btn"
+        type="submit"
       >
+        Create Account
+      </button>
 
-        <h2>
-          Create account
-        </h2>
+    </form>
 
-        <p class="form-description">
-          Create your PUREEARNX account using your mobile number.
-        </p>
-
-        <div
-          id="registerMessage"
-          class="message"
-        ></div>
-
-        <div class="field">
-
-          <label for="registerMobile">
-            Mobile Number
-          </label>
-
-          <input
-            id="registerMobile"
-            type="tel"
-            inputmode="numeric"
-            autocomplete="tel"
-            placeholder="01XXXXXXXXX"
-            maxlength="11"
-            required
-          >
-
-        </div>
-
-        <div class="field">
-
-          <label for="registerPassword">
-            Password
-          </label>
-
-          <input
-            id="registerPassword"
-            type="password"
-            autocomplete="new-password"
-            placeholder="Minimum 6 characters"
-            required
-          >
-
-        </div>
-
-        <div class="field">
-
-          <label for="registerConfirm">
-            Confirm Password
-          </label>
-
-          <input
-            id="registerConfirm"
-            type="password"
-            autocomplete="new-password"
-            placeholder="Enter password again"
-            required
-          >
-
-        </div>
-
-        <div class="field">
-
-          <label for="registerReferral">
-            Referral ID
-          </label>
-
-          <input
-            id="registerReferral"
-            type="tel"
-            inputmode="numeric"
-            placeholder="Referral mobile number"
-            maxlength="11"
-          >
-
-        </div>
-
-        <button
-          type="submit"
-          class="primary"
-          id="registerButton"
-        >
-          Create Account
-        </button>
-
-      </form>
-
-      <p class="note">
-        PUREEARNX account security is handled by the server.
-      </p>
-
-    </section>
+    <div class="small">
+      PUREEARNX account system
+    </div>
 
   </main>
 
-  <script>
+</div>
 
-    const API = "";
 
-    const loginTab =
-      document.getElementById("loginTab");
+<script>
 
-    const registerTab =
-      document.getElementById("registerTab");
+const loginTab =
+  document.getElementById("loginTab");
 
-    const loginForm =
-      document.getElementById("loginForm");
+const registerTab =
+  document.getElementById("registerTab");
 
-    const registerForm =
-      document.getElementById("registerForm");
+const loginForm =
+  document.getElementById("loginForm");
 
-    const loginMessage =
-      document.getElementById("loginMessage");
+const registerForm =
+  document.getElementById("registerForm");
 
-    const registerMessage =
-      document.getElementById("registerMessage");
+const message =
+  document.getElementById("message");
 
+const loginButton =
+  document.getElementById("loginButton");
 
-    function showTab(tab) {
+const registerButton =
+  document.getElementById("registerButton");
 
-      const loginActive =
-        tab === "login";
 
-      loginTab.classList.toggle(
-        "active",
-        loginActive
-      );
+function showMessage(text, type = "error") {
 
-      registerTab.classList.toggle(
-        "active",
-        !loginActive
-      );
+  message.textContent = text;
 
-      loginForm.classList.toggle(
-        "active",
-        loginActive
-      );
+  message.className =
+    "message show " + type;
+}
 
-      registerForm.classList.toggle(
-        "active",
-        !loginActive
-      );
 
-      clearMessage(loginMessage);
-      clearMessage(registerMessage);
-    }
+function clearMessage() {
 
+  message.textContent = "";
 
-    function showMessage(
-      element,
-      message,
-      type
-    ) {
+  message.className = "message";
+}
 
-      element.textContent = message;
 
-      element.className =
-        `message show ${type}`;
-    }
+function showLogin() {
 
+  loginTab.classList.add("active");
+  registerTab.classList.remove("active");
 
-    function clearMessage(element) {
+  loginForm.classList.add("active");
+  registerForm.classList.remove("active");
 
-      element.textContent = "";
+  clearMessage();
+}
 
-      element.className =
-        "message";
-    }
 
+function showRegister() {
 
-    loginTab.addEventListener(
-      "click",
-      () => showTab("login")
-    );
+  registerTab.classList.add("active");
+  loginTab.classList.remove("active");
 
+  registerForm.classList.add("active");
+  loginForm.classList.remove("active");
 
-    registerTab.addEventListener(
-      "click",
-      () => showTab("register")
-    );
+  clearMessage();
+}
 
 
-    function normalizeMobile(value) {
+loginTab.addEventListener(
+  "click",
+  showLogin
+);
 
-      return String(value || "")
-        .trim()
-        .replace(/\s+/g, "");
-    }
 
+registerTab.addEventListener(
+  "click",
+  showRegister
+);
 
-    function validMobile(value) {
 
-      return /^01[3-9]\d{8}$/
-        .test(value);
-    }
+/* LOGIN */
 
+loginForm.addEventListener(
+  "submit",
+  async function(event) {
 
-    registerForm.addEventListener(
-      "submit",
-      async event => {
+    event.preventDefault();
 
-        event.preventDefault();
+    clearMessage();
 
-        clearMessage(registerMessage);
+    const mobile =
+      document
+        .getElementById("loginMobile")
+        .value
+        .trim();
 
-        const mobile =
-          normalizeMobile(
-            document.getElementById(
-              "registerMobile"
-            ).value
-          );
+    const password =
+      document
+        .getElementById("loginPassword")
+        .value;
 
-        const password =
-          document.getElementById(
-            "registerPassword"
-          ).value;
 
-        const confirmPassword =
-          document.getElementById(
-            "registerConfirm"
-          ).value;
+    loginButton.disabled = true;
+    loginButton.textContent = "Logging in...";
 
-        const referral =
-          normalizeMobile(
-            document.getElementById(
-              "registerReferral"
-            ).value
-          );
 
-        const button =
-          document.getElementById(
-            "registerButton"
-          );
+    try {
 
+      const response =
+        await fetch(
+          "/api/auth/login",
+          {
+            method: "POST",
 
-        if (!validMobile(mobile)) {
-
-          showMessage(
-            registerMessage,
-            "Enter a valid Bangladesh mobile number.",
-            "error"
-          );
-
-          return;
-        }
-
-
-        if (password.length < 6) {
-
-          showMessage(
-            registerMessage,
-            "Password must contain at least 6 characters.",
-            "error"
-          );
-
-          return;
-        }
-
-
-        if (
-          password !==
-          confirmPassword
-        ) {
-
-          showMessage(
-            registerMessage,
-            "Passwords do not match.",
-            "error"
-          );
-
-          return;
-        }
-
-
-        button.disabled = true;
-        button.textContent =
-          "Creating account...";
-
-
-        try {
-
-          const response =
-            await fetch(
-              `${API}/api/auth/register`,
-              {
-                method: "POST",
-
-                headers: {
-                  "Content-Type":
-                    "application/json"
-                },
-
-                credentials: "include",
-
-                body: JSON.stringify({
-                  mobile,
-                  password,
-                  confirm_password:
-                    confirmPassword,
-                  referral_id:
-                    referral
-                })
-              }
-            );
-
-
-          const data =
-            await response.json();
-
-
-          if (!response.ok) {
-
-            throw new Error(
-              data.error ||
-              "Registration failed."
-            );
-          }
-
-
-          showMessage(
-            registerMessage,
-            "Account created successfully. You can now login.",
-            "success"
-          );
-
-
-          registerForm.reset();
-
-
-          setTimeout(
-            () => {
-
-              showTab("login");
-
-              document.getElementById(
-                "loginMobile"
-              ).value = mobile;
-
+            headers: {
+              "Content-Type":
+                "application/json"
             },
-            1000
-          );
 
+            credentials: "include",
 
-        } catch (error) {
-
-          showMessage(
-            registerMessage,
-            error.message ||
-            "Something went wrong.",
-            "error"
-          );
-
-        } finally {
-
-          button.disabled = false;
-
-          button.textContent =
-            "Create Account";
-        }
-
-      }
-    );
-
-
-    loginForm.addEventListener(
-      "submit",
-      async event => {
-
-        event.preventDefault();
-
-        clearMessage(loginMessage);
-
-        const mobile =
-          normalizeMobile(
-            document.getElementById(
-              "loginMobile"
-            ).value
-          );
-
-        const password =
-          document.getElementById(
-            "loginPassword"
-          ).value;
-
-        const button =
-          document.getElementById(
-            "loginButton"
-          );
-
-
-        if (!validMobile(mobile)) {
-
-          showMessage(
-            loginMessage,
-            "Enter a valid Bangladesh mobile number.",
-            "error"
-          );
-
-          return;
-        }
-
-
-        if (!password) {
-
-          showMessage(
-            loginMessage,
-            "Enter your password.",
-            "error"
-          );
-
-          return;
-        }
-
-
-        button.disabled = true;
-
-        button.textContent =
-          "Logging in...";
-
-
-        try {
-
-          const response =
-            await fetch(
-              `${API}/api/auth/login`,
-              {
-                method: "POST",
-
-                headers: {
-                  "Content-Type":
-                    "application/json"
-                },
-
-                credentials: "include",
-
-                body: JSON.stringify({
-                  mobile,
-                  password
-                })
-              }
-            );
-
-
-          const data =
-            await response.json();
-
-
-          if (!response.ok) {
-
-            throw new Error(
-              data.error ||
-              "Login failed."
-            );
+            body: JSON.stringify({
+              mobile,
+              password
+            })
           }
+        );
 
 
-          showMessage(
-            loginMessage,
-            "Login successful.",
-            "success"
-          );
+      const data =
+        await response.json();
 
 
-          /*
-            Dashboard will be added in the
-            next step.
-          */
+      if (!response.ok || !data.success) {
 
-          setTimeout(
-            () => {
+        showMessage(
+          data.error ||
+          "Login failed"
+        );
 
-              alert(
-                "Login successful. Dashboard will be added next."
-              );
-
-            },
-            300
-          );
-
-
-        } catch (error) {
-
-          showMessage(
-            loginMessage,
-            error.message ||
-            "Something went wrong.",
-            "error"
-          );
-
-        } finally {
-
-          button.disabled = false;
-
-          button.textContent =
-            "Login";
-        }
-
+        return;
       }
-    );
 
-  </script>
+
+      showMessage(
+        "Login successful. Dashboard is coming next.",
+        "success"
+      );
+
+
+    } catch (error) {
+
+      showMessage(
+        "Unable to connect to PUREEARNX."
+      );
+
+    } finally {
+
+      loginButton.disabled = false;
+
+      loginButton.textContent = "Login";
+
+    }
+
+  }
+);
+
+
+/* REGISTER */
+
+registerForm.addEventListener(
+  "submit",
+  async function(event) {
+
+    event.preventDefault();
+
+    clearMessage();
+
+    const mobile =
+      document
+        .getElementById("registerMobile")
+        .value
+        .trim();
+
+    const password =
+      document
+        .getElementById("registerPassword")
+        .value;
+
+    const confirmPassword =
+      document
+        .getElementById("confirmPassword")
+        .value;
+
+    const referralId =
+      document
+        .getElementById("referralId")
+        .value
+        .trim();
+
+
+    if (password !== confirmPassword) {
+
+      showMessage(
+        "Passwords do not match."
+      );
+
+      return;
+    }
+
+
+    registerButton.disabled = true;
+
+    registerButton.textContent =
+      "Creating account...";
+
+
+    try {
+
+      const response =
+        await fetch(
+          "/api/auth/register",
+          {
+            method: "POST",
+
+            headers: {
+              "Content-Type":
+                "application/json"
+            },
+
+            credentials: "include",
+
+            body: JSON.stringify({
+
+              mobile,
+
+              password,
+
+              confirm_password:
+                confirmPassword,
+
+              referral_id:
+                referralId
+
+            })
+          }
+        );
+
+
+      const data =
+        await response.json();
+
+
+      if (!response.ok || !data.success) {
+
+        showMessage(
+          data.error ||
+          "Registration failed"
+        );
+
+        return;
+      }
+
+
+      showMessage(
+        "Account created successfully. You can now login.",
+        "success"
+      );
+
+
+      registerForm.reset();
+
+
+      setTimeout(
+        function() {
+
+          showLogin();
+
+          document
+            .getElementById("loginMobile")
+            .value = mobile;
+
+        },
+        1000
+      );
+
+
+    } catch (error) {
+
+      showMessage(
+        "Unable to connect to PUREEARNX."
+      );
+
+    } finally {
+
+      registerButton.disabled = false;
+
+      registerButton.textContent =
+        "Create Account";
+
+    }
+
+  }
+);
+
+</script>
 
 </body>
 </html>
