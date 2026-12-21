@@ -16,11 +16,22 @@ function json(data, status = 200, extraHeaders = {}) {
       status,
       headers: {
         "Content-Type": "application/json; charset=utf-8",
+
+        "Cache-Control":
+          "no-store, no-cache, must-revalidate, proxy-revalidate",
+
+        "Pragma": "no-cache",
+
+        "Expires": "0",
+
         "Access-Control-Allow-Origin": "*",
+
         "Access-Control-Allow-Headers":
           "Content-Type, Authorization",
+
         "Access-Control-Allow-Methods":
           "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+
         ...extraHeaders
       }
     }
@@ -39,7 +50,8 @@ function html(content, status = 200) {
     {
       status,
       headers: {
-        "Content-Type": "text/html; charset=utf-8"
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store"
       }
     }
   );
@@ -3160,10 +3172,21 @@ async function loadTasks() {
 
     const response =
       await fetch(
-        "/api/tasks",
+        "/api/tasks?time=" +
+        Date.now(),
         {
+          method: "GET",
+
           credentials:
-            "include"
+            "include",
+
+          cache:
+            "no-store",
+
+          headers: {
+            "Cache-Control":
+              "no-cache"
+          }
         }
       );
 
