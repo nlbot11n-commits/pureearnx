@@ -1929,10 +1929,10 @@ async function listTasks(
       completed:
         todayCount,
 
-      limit:
+        limit:
         dailyLimit,
 
-      remaining
+        remaining
     },
 
     tasks: [
@@ -3462,6 +3462,323 @@ async function rejectTaskSubmission(
 
 
 /* =========================================================
+   ADMIN USERS
+========================================================= */
+
+async function listAdminUsers(
+  request,
+  env
+) {
+
+  const admin =
+    await getCurrentAdmin(
+      request,
+      env
+    );
+
+  if (!admin) {
+
+    return json(
+      {
+        success: false,
+        error:
+          "Admin authentication required."
+      },
+      401
+    );
+  }
+
+  const url =
+    new URL(request.url);
+
+  const search =
+    clean(
+      url.searchParams.get("search")
+    );
+
+  const status =
+    clean(
+      url.searchParams.get("status") ||
+      "all"
+    );
+
+  const page =
+    Math.max(
+      1,
+      Number(
+        url.searchParams.get("page") || 1
+      )
+    );
+
+  const limit =
+    Math.min(
+      100,
+      Math.max(
+        1,
+        Number(
+          url.searchParams.get("limit") || 50
+        )
+      )
+    );
+
+  const offset =
+    (page - 1) * limit;
+
+  const allowedStatuses =
+    new Set([
+      "all",
+      "active",
+      "inactive",
+      "banned",
+      "suspended"
+    ]);
+
+  if (!allowedStatuses.has(status)) {
+
+    return json(
+      {
+        success: false,
+        error:
+          "Invalid user status filter."
+      },
+      400
+    );
+  }
+
+  let where = "WHERE 1 = 1";
+  const binds = [];
+
+  if (search) {
+
+    where += `
+      AND (
+        u.id LIKE ?
+        OR u.mobile LIKE ?
+        OR u.referral_id LIKE ?
+        OR u.referred_by LIKE ?
+      )
+    `;
+
+    const searchValue =
+      `%${search}%`;
+
+    binds.push(
+      searchValue,
+      searchValue,
+      searchValue,
+      searchValue
+    );
+  }
+
+  if (status !== "all") {
+
+    where += `
+      AND u.status = ?
+    `;
+
+    binds.push(status);
+  }
+
+  const countQuery =
+    await env.DB.prepare(`
+      SELECT COUNT(*) AS total
+      FROM users u
+      ${where}
+    `)
+      .bind(...binds)
+      .first();
+
+  const total =
+    Number(
+      countQuery?.total || 0
+    );
+
+  const rows =
+    await env.DB.prepare(`
+      SELECT
+        u.id,
+        u.mobile,
+        u.referral_id,
+        u.referred_by,
+        u.status,
+        u.created_at,
+        u.updated_at,
+
+        COALESCE(
+          w.balance,
+          0
+        ) AS balance,
+
+        COALESCE(
+          w.total_earned,
+          0
+        ) AS total_earned,
+
+        COALESCE(
+          w.total_withdrawn,
+          0
+        ) AS total_withdrawn,
+
+        (
+          SELECT COUNT(*)
+          FROM referrals r
+          WHERE r.referrer_id = u.id
+        ) AS referral_count,
+
+        (
+          SELECT um.plan_name
+          FROM user_memberships um
+          WHERE um.user_id = u.id
+            AND um.status = 'active'
+            AND (
+              um.expires_at IS NULL
+              OR datetime(um.expires_at) > datetime('now')
+            )
+          ORDER BY datetime(um.expires_at) DESC
+          LIMIT 1
+        ) AS active_vip,
+
+        (
+          SELECT um.expires_at
+          FROM user_memberships um
+          WHERE um.user_id = u.id
+            AND um.status = 'active'
+            AND (
+              um.expires_at IS NULL
+              OR datetime(um.expires_at) > datetime('now')
+            )
+          ORDER BY datetime(um.expires_at) DESC
+          LIMIT 1
+        ) AS vip_expires_at
+
+      FROM users u
+
+      LEFT JOIN wallets w
+        ON w.user_id = u.id
+
+      ${where}
+
+      ORDER BY datetime(u.created_at) DESC
+
+      LIMIT ? OFFSET ?
+    `)
+      .bind(
+        ...binds,
+        limit,
+        offset
+      )
+      .all();
+
+  const users =
+    (rows.results || []).map(
+      user => ({
+        id:
+          user.id,
+
+        mobile:
+          user.mobile,
+
+        referral_id:
+          user.referral_id,
+
+        referred_by:
+          user.referred_by,
+
+        status:
+          user.status,
+
+        created_at:
+          user.created_at,
+
+        updated_at:
+          user.updated_at,
+
+        balance:
+          Number(
+            user.balance || 0
+          ),
+
+        total_earned:
+          Number(
+            user.total_earned || 0
+          ),
+
+        total_withdrawn:
+          Number(
+            user.total_withdrawn || 0
+          ),
+
+        referral_count:
+          Number(
+            user.referral_count || 0
+          ),
+
+        active_vip:
+          user.active_vip || null,
+
+        vip_expires_at:
+          user.vip_expires_at || null
+      })
+    );
+
+  try {
+
+    await env.DB.prepare(`
+      INSERT INTO admin_logs (
+        id,
+        admin_id,
+        action,
+        target_type,
+        target_id,
+        details,
+        created_at
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `)
+      .bind(
+        randomId("log_"),
+        admin.id,
+        "view_users",
+        "users",
+        null,
+        search
+          ? `Viewed users. Search: ${search}. Status: ${status}. Page: ${page}.`
+          : `Viewed users. Status: ${status}. Page: ${page}.`,
+        nowISO()
+      )
+      .run();
+
+  } catch {
+    // User listing must still work if logging fails.
+  }
+
+  return json({
+    success: true,
+
+    users,
+
+    pagination: {
+      page,
+      limit,
+      total,
+      total_pages:
+        Math.max(
+          1,
+          Math.ceil(
+            total / limit
+          )
+        )
+    },
+
+    filters: {
+      search,
+      status
+    }
+  });
+}
+
+
+/* =========================================================
    ESCAPE HTML
 ========================================================= */
 
@@ -3635,7 +3952,8 @@ const PRIVATE_FRONTEND_PAGES = new Set([
 ========================================================= */
 
 const PRIVATE_ADMIN_FRONTEND_PAGES = new Set([
-  "/admin-dashboard.html"
+  "/admin-dashboard.html",
+  "/admin/users.html"
 ]);
 
 
@@ -3710,7 +4028,8 @@ async function servePrivateAdminFrontendPage(
 
 
 /* =========================================================
-   SIMPLE ADMIN FALLBACK
+   OLD ADMIN FALLBACK
+   Kept only as emergency fallback.
 ========================================================= */
 
 function adminDashboardFallback() {
@@ -4210,9 +4529,25 @@ export default {
           );
         }
 
+        /*
+         * The physical admin login file is:
+         * assets/admin/admin.html
+         *
+         * Requesting /admin.html does not automatically
+         * map to /admin/admin.html, so explicitly fetch it.
+         */
+        const adminLoginRequest =
+          new Request(
+            new URL(
+              "/admin/admin.html",
+              request.url
+            ).toString(),
+            request
+          );
+
         const asset =
           await serveAsset(
-            request,
+            adminLoginRequest,
             env
           );
 
@@ -4230,19 +4565,9 @@ export default {
 content="width=device-width,initial-scale=1">
 <title>PUREEARNX Admin</title>
 </head>
-
-<body style="
-font-family:Arial;
-padding:40px;
-text-align:center
-">
-
+<body style="font-family:Arial;padding:40px;text-align:center">
 <h1>Admin Login</h1>
-
-<p>
-Admin login page unavailable.
-</p>
-
+<p>Admin login page unavailable.</p>
 </body>
 </html>
           `,
@@ -4252,13 +4577,12 @@ Admin login page unavailable.
 
 
       /* =====================================================
-         ADMIN DASHBOARD
+         ADMIN DASHBOARD + ADMIN STATIC PAGES
       ===================================================== */
 
       if (
-        PRIVATE_ADMIN_FRONTEND_PAGES.has(
-          path
-        )
+        path === "/admin-dashboard.html" ||
+        path.startsWith("/admin/")
       ) {
 
         const admin =
@@ -4269,6 +4593,10 @@ Admin login page unavailable.
 
         if (!admin) {
 
+          /*
+           * Allow the login page itself to be handled above.
+           * Everything else under /admin/ is protected.
+           */
           return new Response(
             "",
             {
@@ -4281,9 +4609,26 @@ Admin login page unavailable.
           );
         }
 
+        let adminAssetRequest =
+          request;
+
+        if (
+          path === "/admin-dashboard.html"
+        ) {
+
+          adminAssetRequest =
+            new Request(
+              new URL(
+                "/admin/admin-dashboard.html",
+                request.url
+              ).toString(),
+              request
+            );
+        }
+
         const asset =
           await serveAsset(
-            request,
+            adminAssetRequest,
             env
           );
 
@@ -4291,7 +4636,33 @@ Admin login page unavailable.
           return asset;
         }
 
-        return adminDashboardFallback();
+        /*
+         * Only keep the old fallback as an emergency fallback.
+         */
+        if (
+          path === "/admin-dashboard.html"
+        ) {
+          return adminDashboardFallback();
+        }
+
+        return html(
+          `
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport"
+content="width=device-width,initial-scale=1">
+<title>PUREEARNX Admin</title>
+</head>
+<body style="font-family:Arial;padding:40px;text-align:center">
+<h1>Admin page unavailable</h1>
+<a href="/admin-dashboard.html">Back to dashboard</a>
+</body>
+</html>
+          `,
+          404
+        );
       }
 
 
@@ -4587,6 +4958,22 @@ Go Home
             "Set-Cookie":
               clearAdminSessionCookie()
           }
+        );
+      }
+
+
+      /* =====================================================
+         ADMIN USERS
+      ===================================================== */
+
+      if (
+        path === "/api/admin/users" &&
+        method === "GET"
+      ) {
+
+        return listAdminUsers(
+          request,
+          env
         );
       }
 
