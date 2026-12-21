@@ -385,6 +385,45 @@ async function ensureAdminAuthTables(env) {
 
 
 /* =========================================================
+   ADMIN REVIEW TABLE STRUCTURE
+========================================================= */
+
+async function ensureAdminReviewTables(env) {
+
+  await ensureAdminAuthTables(env);
+
+  /*
+    The original task_submissions table did not contain
+    admin_note.
+
+    Check first so this migration is safe to run repeatedly.
+  */
+
+  const columns =
+    await env.DB.prepare(`
+      PRAGMA table_info(task_submissions)
+    `).all();
+
+  const results =
+    columns.results || [];
+
+  const hasAdminNote =
+    results.some(
+      column =>
+        column.name === "admin_note"
+    );
+
+  if (!hasAdminNote) {
+
+    await env.DB.prepare(`
+      ALTER TABLE task_submissions
+      ADD COLUMN admin_note TEXT
+    `).run();
+  }
+}
+
+
+/* =========================================================
    REQUEST JSON
 ========================================================= */
 
@@ -1433,6 +1472,7 @@ async function getTaskSubmissionToday(
       reward,
       reviewed_by,
       reviewed_at,
+      admin_note,
       created_at
     FROM task_submissions
     WHERE user_id = ?
@@ -2113,6 +2153,7 @@ async function submitTask(
         reward,
         reviewed_by,
         reviewed_at,
+        admin_note,
         created_at
       )
       VALUES (
@@ -2122,6 +2163,7 @@ async function submitTask(
         ?,
         'pending',
         ?,
+        NULL,
         NULL,
         NULL,
         ?
@@ -2202,6 +2244,10 @@ async function listAdminTaskSubmissions(
     );
   }
 
+  await ensureAdminReviewTables(
+    env
+  );
+
   const url =
     new URL(request.url);
 
@@ -2246,6 +2292,7 @@ async function listAdminTaskSubmissions(
           ts.reward,
           ts.reviewed_by,
           ts.reviewed_at,
+          ts.admin_note,
           ts.created_at,
           t.title AS task_title,
           t.task_type,
@@ -2279,6 +2326,7 @@ async function listAdminTaskSubmissions(
           ts.reward,
           ts.reviewed_by,
           ts.reviewed_at,
+          ts.admin_note,
           ts.created_at,
           t.title AS task_title,
           t.task_type,
@@ -2330,6 +2378,49 @@ async function approveTaskSubmission(
           "Admin authentication required."
       },
       401
+    );
+  }
+
+  await ensureAdminReviewTables(
+    env
+  );
+
+  let body = {};
+
+  try {
+
+    body =
+      await readJSON(
+        request
+      );
+
+  } catch {
+
+    return json(
+      {
+        success: false,
+        error:
+          "Invalid JSON request."
+      },
+      400
+    );
+  }
+
+  const adminNote =
+    clean(
+      body.note ||
+      body.admin_note
+    );
+
+  if (adminNote.length > 1000) {
+
+    return json(
+      {
+        success: false,
+        error:
+          "Admin note is too long."
+      },
+      400
     );
   }
 
@@ -2403,8 +2494,10 @@ async function approveTaskSubmission(
   try {
 
     /*
-      The deterministic transaction ID prevents
-      the same submission from being paid twice.
+      All reward operations are kept inside one D1 batch.
+
+      The deterministic transaction ID means the same
+      submission cannot create a second wallet transaction.
     */
 
     await env.DB.batch([
@@ -2494,13 +2587,15 @@ async function approveTaskSubmission(
         SET
           status = 'approved',
           reviewed_by = ?,
-          reviewed_at = ?
+          reviewed_at = ?,
+          admin_note = ?
         WHERE id = ?
           AND status = 'pending'
       `)
         .bind(
           admin.id,
           reviewedAt,
+          adminNote || null,
           submission.id
         ),
 
@@ -2528,7 +2623,9 @@ async function approveTaskSubmission(
           randomId("log_"),
           admin.id,
           submission.id,
-          `Approved task reward: ${reward} BDT`,
+          adminNote
+            ? `Approved task reward: ${reward} BDT. Note: ${adminNote}`
+            : `Approved task reward: ${reward} BDT`,
           reviewedAt
         )
     ]);
@@ -2585,6 +2682,10 @@ async function rejectTaskSubmission(
     );
   }
 
+  await ensureAdminReviewTables(
+    env
+  );
+
   let body = {};
 
   try {
@@ -2609,7 +2710,8 @@ async function rejectTaskSubmission(
   const note =
     clean(
       body.note ||
-      body.reason
+      body.reason ||
+      body.admin_note
     );
 
   if (note.length > 1000) {
@@ -2628,6 +2730,9 @@ async function rejectTaskSubmission(
     await env.DB.prepare(`
       SELECT
         id,
+        user_id,
+        task_id,
+        reward,
         status
       FROM task_submissions
       WHERE id = ?
@@ -2674,13 +2779,15 @@ async function rejectTaskSubmission(
         SET
           status = 'rejected',
           reviewed_by = ?,
-          reviewed_at = ?
+          reviewed_at = ?,
+          admin_note = ?
         WHERE id = ?
           AND status = 'pending'
       `)
         .bind(
           admin.id,
           reviewedAt,
+          note || null,
           submission.id
         ),
 
@@ -2708,7 +2815,8 @@ async function rejectTaskSubmission(
           randomId("log_"),
           admin.id,
           submission.id,
-          note || "Submission rejected.",
+          note ||
+            "Submission rejected.",
           reviewedAt
         )
     ]);
@@ -2731,7 +2839,9 @@ async function rejectTaskSubmission(
     message:
       "Task submission rejected.",
     submission_id:
-      submission.id
+      submission.id,
+    reason:
+      note || null
   });
 }
 
@@ -2978,6 +3088,410 @@ async function servePrivateAdminFrontendPage(
 
 
 /* =========================================================
+   SIMPLE ADMIN FALLBACK
+========================================================= */
+
+function adminDashboardFallback() {
+
+  return html(`
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport"
+content="width=device-width,initial-scale=1">
+
+<title>PUREEARNX Admin Dashboard</title>
+
+<style>
+body{
+  margin:0;
+  padding:20px;
+  font-family:Arial,sans-serif;
+  background:#f5f7fa;
+  color:#222;
+}
+
+.card{
+  max-width:900px;
+  margin:auto;
+  background:#fff;
+  padding:20px;
+  border-radius:14px;
+  box-shadow:0 4px 20px rgba(0,0,0,.08);
+}
+
+h1{
+  margin-top:0;
+}
+
+button{
+  border:0;
+  padding:10px 14px;
+  border-radius:8px;
+  cursor:pointer;
+  margin:4px;
+}
+
+.approve{
+  background:#198754;
+  color:#fff;
+}
+
+.reject{
+  background:#dc3545;
+  color:#fff;
+}
+
+.logout{
+  background:#222;
+  color:#fff;
+}
+
+.item{
+  border:1px solid #ddd;
+  border-radius:10px;
+  padding:15px;
+  margin-top:12px;
+}
+
+.proof{
+  background:#f5f5f5;
+  padding:10px;
+  border-radius:8px;
+  white-space:pre-wrap;
+  word-break:break-word;
+}
+
+textarea{
+  width:100%;
+  min-height:70px;
+  box-sizing:border-box;
+  padding:10px;
+  margin-top:8px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="card">
+
+<h1>PUREEARNX Admin</h1>
+
+<div id="adminInfo">
+Loading...
+</div>
+
+<button
+class="logout"
+onclick="logoutAdmin()">
+Logout
+</button>
+
+<hr>
+
+<h2>Pending Task Proofs</h2>
+
+<div id="status">
+Loading submissions...
+</div>
+
+<div id="submissions"></div>
+
+</div>
+
+<script>
+
+async function loadAdmin(){
+
+  const response =
+    await fetch(
+      "/api/admin/me",
+      {
+        credentials:"include"
+      }
+    );
+
+  if(!response.ok){
+
+    location.href="/admin.html";
+    return;
+  }
+
+  const data =
+    await response.json();
+
+  document.getElementById(
+    "adminInfo"
+  ).textContent =
+    "Logged in as: " +
+    data.admin.username;
+}
+
+
+async function loadSubmissions(){
+
+  const status =
+    document.getElementById(
+      "status"
+    );
+
+  const box =
+    document.getElementById(
+      "submissions"
+    );
+
+  status.textContent =
+    "Loading...";
+
+  box.innerHTML="";
+
+  try{
+
+    const response =
+      await fetch(
+        "/api/admin/task-submissions?status=pending",
+        {
+          credentials:"include"
+        }
+      );
+
+    if(response.status===401){
+
+      location.href="/admin.html";
+      return;
+    }
+
+    const data =
+      await response.json();
+
+    if(!data.success){
+
+      status.textContent =
+        data.error ||
+        "Could not load submissions.";
+
+      return;
+    }
+
+    const submissions =
+      data.submissions || [];
+
+    status.textContent =
+      submissions.length +
+      " pending submission(s).";
+
+    if(!submissions.length){
+
+      box.innerHTML =
+        "<p>No pending task proofs.</p>";
+
+      return;
+    }
+
+    for(const item of submissions){
+
+      const div =
+        document.createElement(
+          "div"
+        );
+
+      div.className="item";
+
+      const proof =
+        document.createElement(
+          "div"
+        );
+
+      proof.className="proof";
+
+      proof.textContent =
+        item.proof || "(No proof)";
+
+      div.innerHTML =
+        "<strong>Task:</strong> " +
+        escapeText(item.task_title) +
+        "<br>" +
+        "<strong>User:</strong> " +
+        escapeText(item.user_mobile) +
+        "<br>" +
+        "<strong>Reward:</strong> " +
+        Number(item.reward || 0) +
+        " BDT<br>" +
+        "<strong>Submitted:</strong> " +
+        escapeText(item.created_at) +
+        "<br><br>" +
+        "<strong>Proof:</strong><br>";
+
+      div.appendChild(proof);
+
+      const textarea =
+        document.createElement(
+          "textarea"
+        );
+
+      textarea.placeholder =
+        "Optional admin note / rejection reason";
+
+      div.appendChild(
+        textarea
+      );
+
+      const approve =
+        document.createElement(
+          "button"
+        );
+
+      approve.className="approve";
+
+      approve.textContent =
+        "Approve";
+
+      approve.onclick =
+        () =>
+          review(
+            item.id,
+            "approve",
+            textarea.value
+          );
+
+      div.appendChild(
+        approve
+      );
+
+      const reject =
+        document.createElement(
+          "button"
+        );
+
+      reject.className="reject";
+
+      reject.textContent =
+        "Reject";
+
+      reject.onclick =
+        () =>
+          review(
+            item.id,
+            "reject",
+            textarea.value
+          );
+
+      div.appendChild(
+        reject
+      );
+
+      box.appendChild(
+        div
+      );
+    }
+
+  }catch(error){
+
+    status.textContent =
+      "Could not load submissions.";
+  }
+}
+
+
+function escapeText(value){
+
+  const div =
+    document.createElement(
+      "div"
+    );
+
+  div.textContent =
+    value || "";
+
+  return div.innerHTML;
+}
+
+
+async function review(
+  id,
+  action,
+  note
+){
+
+  const message =
+    action === "approve"
+      ? "Approve this task and credit the reward?"
+      : "Reject this task submission?";
+
+  if(!confirm(message)){
+    return;
+  }
+
+  const response =
+    await fetch(
+      "/api/admin/task-submissions/" +
+      encodeURIComponent(id) +
+      "/" +
+      action,
+      {
+        method:"POST",
+        credentials:"include",
+        headers:{
+          "Content-Type":
+            "application/json"
+        },
+        body:JSON.stringify({
+          note:note
+        })
+      }
+    );
+
+  const data =
+    await response.json();
+
+  if(!data.success){
+
+    alert(
+      data.error ||
+      "Action failed."
+    );
+
+    return;
+  }
+
+  alert(
+    data.message ||
+    "Action completed."
+  );
+
+  loadSubmissions();
+}
+
+
+async function logoutAdmin(){
+
+  await fetch(
+    "/api/admin/logout",
+    {
+      method:"POST",
+      credentials:"include"
+    }
+  );
+
+  location.href =
+    "/admin.html";
+}
+
+
+loadAdmin();
+loadSubmissions();
+
+</script>
+
+</body>
+</html>
+`);
+}
+
+
+/* =========================================================
    WORKER
 ========================================================= */
 
@@ -3090,12 +3604,23 @@ export default {
 <html>
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport"
+content="width=device-width,initial-scale=1">
 <title>PUREEARNX Admin</title>
 </head>
-<body style="font-family:Arial;padding:40px;text-align:center">
+
+<body style="
+font-family:Arial;
+padding:40px;
+text-align:center
+">
+
 <h1>Admin Login</h1>
-<p>Admin login page unavailable.</p>
+
+<p>
+Admin login page unavailable.
+</p>
+
 </body>
 </html>
           `,
@@ -3114,8 +3639,28 @@ export default {
         )
       ) {
 
+        const admin =
+          await getCurrentAdmin(
+            request,
+            env
+          );
+
+        if (!admin) {
+
+          return new Response(
+            "",
+            {
+              status:302,
+              headers:{
+                Location:
+                  "/admin.html"
+              }
+            }
+          );
+        }
+
         const asset =
-          await servePrivateAdminFrontendPage(
+          await serveAsset(
             request,
             env
           );
@@ -3124,23 +3669,7 @@ export default {
           return asset;
         }
 
-        return html(
-          `
-<!doctype html>
-<html>
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>PUREEARNX Admin</title>
-</head>
-<body style="font-family:Arial;padding:40px;text-align:center">
-<h1>Admin Dashboard unavailable</h1>
-<a href="/admin.html">Admin Login</a>
-</body>
-</html>
-          `,
-          404
-        );
+        return adminDashboardFallback();
       }
 
 
@@ -3248,13 +3777,28 @@ export default {
 <html>
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport"
+content="width=device-width,initial-scale=1">
+
 <title>PUREEARNX</title>
 </head>
-<body style="font-family:Arial;padding:40px;text-align:center">
+
+<body style="
+font-family:Arial;
+padding:40px;
+text-align:center
+">
+
 <h1>Page unavailable</h1>
-<p>Please try again.</p>
-<a href="/">Go Home</a>
+
+<p>
+Please try again.
+</p>
+
+<a href="/">
+Go Home
+</a>
+
 </body>
 </html>
           `,
@@ -3939,13 +4483,28 @@ export default {
 <html>
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport"
+content="width=device-width,initial-scale=1">
+
 <title>404 — PUREEARNX</title>
 </head>
-<body style="font-family:Arial;padding:40px;text-align:center;">
+
+<body style="
+font-family:Arial;
+padding:40px;
+text-align:center;
+">
+
 <h1>404</h1>
-<p>Page not found.</p>
-<a href="/">Go Home</a>
+
+<p>
+Page not found.
+</p>
+
+<a href="/">
+Go Home
+</a>
+
 </body>
 </html>
         `,
