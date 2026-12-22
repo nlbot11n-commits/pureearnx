@@ -4536,16 +4536,21 @@ export default {
          * Requesting /admin.html does not automatically
          * map to /admin/admin.html, so explicitly fetch it.
          */
-        const adminLoginRequest =
-          new Request(
-            new URL(
-              "/admin/admin.html",
-              request.url
-            ).toString(),
-            request
-          );
+          const adminLoginURL =
+  new URL(
+    "/admin/admin.html",
+    request.url
+  );
 
-        const asset =
+const adminLoginRequest =
+  new Request(
+    adminLoginURL.toString(),
+    {
+      method: "GET",
+      headers: request.headers
+    }
+  ); 
+         const asset =
           await serveAsset(
             adminLoginRequest,
             env
