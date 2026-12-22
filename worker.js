@@ -4617,15 +4617,46 @@ content="width=device-width,initial-scale=1">
 
 
       /* =====================================================
+         PUBLIC ADMIN LOGIN ASSETS
+         These files must load before protected /admin/ routes.
+      ===================================================== */
+
+      if (
+        path === "/admin/admin.html" ||
+        path === "/admin/admin.js" ||
+        path === "/admin/admin.css"
+      ) {
+
+        const asset =
+          await serveAsset(
+            request,
+            env
+          );
+
+        if (asset) {
+          return asset;
+        }
+
+        return new Response(
+          "Admin asset unavailable.",
+          {
+            status: 404,
+            headers: {
+              "Content-Type": "text/plain; charset=utf-8",
+              "Cache-Control": "no-store"
+            }
+          }
+        );
+      }
+
+
+      /* =====================================================
          ADMIN DASHBOARD + ADMIN STATIC PAGES
       ===================================================== */
 
       if (
         path === "/admin-dashboard.html" ||
-        (
-          path.startsWith("/admin/") &&
-          !path.startsWith("/api/admin/")
-        )
+        path.startsWith("/admin/")
       ) {
 
         const admin =
@@ -4665,7 +4696,10 @@ content="width=device-width,initial-scale=1">
                 "/admin/admin-dashboard.html",
                 request.url
               ).toString(),
-              request
+              {
+                method: "GET",
+                headers: request.headers
+              }
             );
         }
 
