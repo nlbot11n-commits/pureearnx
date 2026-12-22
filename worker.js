@@ -4505,9 +4505,7 @@ export default {
          ADMIN LOGIN PAGE
       ===================================================== */
 
-      if (
-        path === "/admin.html"
-      ) {
+      if (path === "/admin.html") {
 
         const admin =
           await getCurrentAdmin(
@@ -4533,31 +4531,68 @@ export default {
          * The physical admin login file is:
          * assets/admin/admin.html
          *
-         * Requesting /admin.html does not automatically
-         * map to /admin/admin.html, so explicitly fetch it.
+         * Fetch it directly through the Cloudflare Assets
+         * binding. We intentionally create a fresh GET request
+         * so the Worker route for /admin/* cannot interfere.
          */
-          const adminLoginURL =
-  new URL(
-    "/admin/admin.html",
-    request.url
-  );
+        if (!env.ASSETS) {
+          return html(
+            `
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport"
+content="width=device-width,initial-scale=1">
+<title>PUREEARNX Admin</title>
+</head>
+<body style="font-family:Arial;padding:40px;text-align:center">
+<h1>Admin Login</h1>
+<p>Admin assets binding is unavailable.</p>
+</body>
+</html>
+            `,
+            500
+          );
+        }
 
-const adminLoginRequest =
-  new Request(
-    adminLoginURL.toString(),
-    {
-      method: "GET",
-      headers: request.headers
-    }
-  ); 
-         const asset =
-          await serveAsset(
-            adminLoginRequest,
-            env
+        try {
+
+          const adminAssetURL =
+            new URL(
+              "/admin/admin.html",
+              request.url
+            );
+
+          const adminAssetRequest =
+            new Request(
+              adminAssetURL.toString(),
+              {
+                method: "GET",
+                headers: request.headers
+              }
+            );
+
+          const asset =
+            await env.ASSETS.fetch(
+              adminAssetRequest
+            );
+
+          if (asset && asset.ok) {
+            return asset;
+          }
+
+          console.error(
+            "Admin login asset fetch failed:",
+            asset ? asset.status : "no response"
           );
 
-        if (asset) {
-          return asset;
+        } catch (error) {
+
+          console.error(
+            "Admin login asset error:",
+            error
+          );
         }
 
         return html(
