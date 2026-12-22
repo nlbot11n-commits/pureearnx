@@ -1,1644 +1,1345 @@
 (function(){
 "use strict";
 
-/* =========================================================
-   BASIC HELPERS
-========================================================= */
-
 const $ = id => document.getElementById(id);
 
-async function api(path, options = {}) {
-  const opts = {
-    ...options,
-    credentials: "include"
-  };
-
-  opts.headers = {
-    "Content-Type": "application/json",
-    ...(options.headers || {})
-  };
-
-  const response = await fetch(path, opts);
-
-  let data = {};
-
-  try {
-    data = await response.json();
-  } catch {}
-
-  if (response.status === 401) {
-    location.href = "/admin.html";
-    throw new Error("Admin authentication required.");
-  }
-
-  return {
-    response,
-    data
-  };
-}
-
-
 /* =========================================================
-   ADMIN SESSION
+API HELPER
 ========================================================= */
 
-async function checkAdmin() {
-  try {
-    const { response, data } =
-      await api("/api/admin/me");
+async function api(path, options = {}){
 
-    if (!response.ok || !data.success) {
-      location.href = "/admin.html";
-      return false;
-    }
+const opts = {
+...options,
+credentials: "include"
+};
 
-    if ($("adminIdentity")) {
-      $("adminIdentity").textContent =
-        "Admin: " + (data.admin?.username || "Admin");
-    }
+opts.headers = {
+"Content-Type": "application/json",
+...(options.headers || {})
+};
 
-    return true;
+const response = await fetch(path, opts);
 
-  } catch {
-    return false;
-  }
+let data = {};
+
+try{
+data = await response.json();
+}catch{}
+
+if(response.status === 401){
+
+location.href = "/admin.html";
+
+throw new Error("Admin authentication required.");
+
 }
 
+return {
+response,
+data
+};
+}
 
 /* =========================================================
-   USERS
+ADMIN SESSION
 ========================================================= */
 
-async function loadUsers() {
+async function checkAdmin(){
 
-  const body = $("usersTableBody");
-  const msg = $("usersMessage");
+try{
 
-  if (!body) return;
+const {
+  response,
+  data
+} = await api("/api/admin/me");
+
+if(!response.ok || !data.success){
+
+  location.href = "/admin.html";
+
+  return false;
+}
+
+if($("adminIdentity")){
+
+  $("adminIdentity").textContent =
+    "Admin: " + data.admin.username;
+}
+
+return true;
+
+}catch{
+
+return false;
+
+}
+}
+
+/* =========================================================
+USERS
+========================================================= */
+
+async function loadUsers(){
+
+const body = $("usersTableBody");
+const msg = $("usersMessage");
+
+if(!body) return;
+
+body.innerHTML =
+"<tr><td colspan='6'>Loading users...</td></tr>";
+
+if(msg){
+msg.textContent = "";
+}
+
+try{
+
+const q =
+  encodeURIComponent(
+    $("userSearch")?.value.trim() || ""
+  );
+
+const status =
+  encodeURIComponent(
+    $("userStatus")?.value || "all"
+  );
+
+const {
+  data
+} = await api(
+  "/api/admin/users?search=" +
+  q +
+  "&status=" +
+  status +
+  "&limit=100"
+);
+
+if(!data.success){
+
+  throw new Error(
+    data.error || "Could not load users."
+  );
+}
+
+const users = data.users || [];
+
+const total =
+  data.pagination?.total ??
+  users.length;
+
+const activeCount =
+  users.filter(
+    u => u.status === "active"
+  ).length;
+
+if($("statUsers")){
+  $("statUsers").textContent =
+    String(total);
+}
+
+if($("statActive")){
+  $("statActive").textContent =
+    String(activeCount);
+}
+
+if(!users.length){
 
   body.innerHTML =
-    "<tr><td colspan='6'>Loading users...</td></tr>";
+    "<tr><td colspan='6'>No users found.</td></tr>";
 
-  if (msg) {
-    msg.textContent = "";
-  }
-
-  try {
-
-    const q =
-      encodeURIComponent(
-        ($("userSearch")?.value || "").trim()
-      );
-
-    const status =
-      encodeURIComponent(
-        $("userStatus")?.value || "all"
-      );
-
-    const { data } =
-      await api(
-        "/api/admin/users?search=" +
-        q +
-        "&status=" +
-        status +
-        "&limit=100"
-      );
-
-    if (!data.success) {
-      throw new Error(
-        data.error || "Could not load users."
-      );
-    }
-
-    const users = data.users || [];
-
-    const total =
-      data.pagination?.total ??
-      users.length;
-
-    const activeCount =
-      users.filter(
-        u => u.status === "active"
-      ).length;
-
-    if ($("statUsers")) {
-      $("statUsers").textContent =
-        String(total);
-    }
-
-    if ($("statActive")) {
-      $("statActive").textContent =
-        String(activeCount);
-    }
-
-    if (!users.length) {
-
-      body.innerHTML =
-        "<tr><td colspan='6'>No users found.</td></tr>";
-
-      return;
-    }
-
-
-    body.innerHTML = users.map(u => {
-
-      const vip =
-        u.active_vip?.plan_name
-          ? escapeHtml(
-              u.active_vip.plan_name
-            )
-          : "No active VIP";
-
-      const vipExpiry =
-        u.active_vip?.expires_at
-          ? escapeHtml(
-              formatDate(
-                u.active_vip.expires_at
-              )
-            )
-          : "";
-
-      const joined =
-        u.created_at
-          ? escapeHtml(
-              formatDate(u.created_at)
-            )
-          : "—";
-
-
-      return `
-        <tr>
-
-          <td>
-            <div class="user-main">
-              ${escapeHtml(
-                u.mobile || u.id || "—"
-              )}
-            </div>
-
-            <div class="user-sub">
-              ${escapeHtml(u.id || "")}
-            </div>
-          </td>
-
-          <td>
-            <span class="status ${escapeHtml(
-              u.status || ""
-            )}">
-              ${escapeHtml(
-                u.status || "—"
-              )}
-            </span>
-          </td>
-
-          <td>
-            <strong>
-              ৳${money(u.balance)}
-            </strong>
-
-            <div class="user-sub">
-              Earned:
-              ৳${money(u.total_earned)}
-              <br>
-              Withdrawn:
-              ৳${money(u.total_withdrawn)}
-            </div>
-          </td>
-
-          <td>
-            ${vip}
-
-            <div class="user-sub">
-              ${vipExpiry}
-            </div>
-          </td>
-
-          <td>
-            ${escapeHtml(
-              u.referral_id || "—"
-            )}
-
-            <div class="user-sub">
-              Referred by:
-              ${escapeHtml(
-                u.referred_by || "—"
-              )}
-            </div>
-          </td>
-
-          <td>
-            ${joined}
-          </td>
-
-        </tr>
-      `;
-
-    }).join("");
-
-
-  } catch (e) {
-
-    body.innerHTML =
-      "<tr><td colspan='6'>Could not load users.</td></tr>";
-
-    if (msg) {
-      msg.textContent =
-        e.message;
-    }
-  }
+  return;
 }
 
-
-/* =========================================================
-   TASK SUBMISSION COUNT
-========================================================= */
-
-async function loadSubmissionCount() {
-
-  try {
-
-    const { data } =
-      await api(
-        "/api/admin/task-submissions?status=pending"
-      );
-
-    const list =
-      data.submissions || [];
-
-    if ($("statPending")) {
-      $("statPending").textContent =
-        String(list.length);
-    }
-
-  } catch {}
-}
-
-
-/* =========================================================
-   TASK SUBMISSIONS
-========================================================= */
-
-async function loadSubmissions() {
-
-  const box =
-    $("submissionsList");
-
-  const msg =
-    $("submissionsMessage");
-
-  if (!box) return;
-
-  box.innerHTML =
-    "Loading...";
-
-  if (msg) {
-    msg.textContent = "";
-  }
-
-  try {
-
-    const { data } =
-      await api(
-        "/api/admin/task-submissions?status=pending"
-      );
-
-    const list =
-      data.submissions || [];
-
-    if ($("statPending")) {
-      $("statPending").textContent =
-        String(list.length);
-    }
-
-
-    if (!list.length) {
-
-      box.innerHTML =
-        "<div class='notice'>No pending task proofs.</div>";
-
-      return;
-    }
-
-
-    box.innerHTML = "";
-
-
-    list.forEach(item => {
-
-      const card =
-        document.createElement("div");
-
-      card.className =
-        "submission-card";
-
-
-      card.innerHTML = `
-        <strong>
-          ${escapeHtml(
-            item.task_title || "Task"
-          )}
-        </strong>
-
-        <div class="user-sub">
-          User:
-          ${escapeHtml(
-            item.user_mobile ||
-            item.user_id ||
-            "—"
-          )}
-
-          · Reward:
-          ৳${money(item.reward)}
-        </div>
-
-        <div class="proof"></div>
-
-        <textarea
-          class="review-note"
-          placeholder="Optional admin note / rejection reason"
-        ></textarea>
-
-        <div class="review-actions">
-
-          <button class="approve">
-            Approve
-          </button>
-
-          <button class="reject">
-            Reject
-          </button>
-
-        </div>
-      `;
-
-
-      card.querySelector(".proof")
-        .textContent =
-          item.proof ||
-          "(No proof)";
-
-
-      const note =
-        card.querySelector(
-          ".review-note"
-        );
-
-
-      card.querySelector(".approve")
-        .onclick = () =>
-          reviewSubmission(
-            item.id,
-            "approve",
-            note.value
-          );
-
-
-      card.querySelector(".reject")
-        .onclick = () =>
-          reviewSubmission(
-            item.id,
-            "reject",
-            note.value
-          );
-
-
-      box.appendChild(card);
-
-    });
-
-
-  } catch (e) {
-
-    box.innerHTML = "";
-
-    if (msg) {
-      msg.textContent =
-        e.message;
-    }
-  }
-}
-
-
-/* =========================================================
-   REVIEW SUBMISSION
-========================================================= */
-
-async function reviewSubmission(
-  id,
-  action,
-  note
-) {
-
-  const question =
-    action === "approve"
-      ? "Approve this submission and credit the reward?"
-      : "Reject this submission?";
-
-
-  if (!confirm(question)) {
-    return;
-  }
-
-
-  try {
-
-    const { data } =
-      await api(
-        "/api/admin/task-submissions/" +
-        encodeURIComponent(id) +
-        "/" +
-        action,
-        {
-          method: "POST",
-
-          body: JSON.stringify({
-            note: note || ""
-          })
-        }
-      );
-
-
-    if (!data.success) {
-      throw new Error(
-        data.error ||
-        "Action failed."
-      );
-    }
-
-
-    await loadSubmissions();
-    await loadUsers();
-
-  } catch (e) {
-
-    alert(e.message);
-  }
-}
-
-
-/* =========================================================
-   TASK MANAGEMENT
-========================================================= */
-
-let adminTasks = [];
-
-
-/* =========================================================
-   LOAD TASKS
-========================================================= */
-
-async function loadTasks() {
-
-  const body =
-    $("tasksTableBody");
-
-  const message =
-    $("tasksMessage");
-
-  if (!body) return;
-
-
-  body.innerHTML = `
-    <tr>
-      <td colspan="8">
-        Loading tasks...
-      </td>
-    </tr>
-  `;
-
-
-  if (message) {
-    message.textContent = "";
-  }
-
-
-  try {
-
-    const { response, data } =
-      await api(
-        "/api/admin/tasks"
-      );
-
-
-    if (!response.ok ||
-        !data.success) {
-
-      throw new Error(
-        data.error ||
-        "Could not load tasks."
-      );
-    }
-
-
-    adminTasks =
-      data.tasks || [];
-
-
-    if (!adminTasks.length) {
-
-      body.innerHTML = `
-        <tr>
-          <td colspan="8">
-            No tasks found.
-          </td>
-        </tr>
-      `;
-
-      return;
-    }
-
-
-    body.innerHTML =
-      adminTasks.map(
-        renderTaskRow
-      ).join("");
-
-
-  } catch (e) {
-
-    body.innerHTML = `
-      <tr>
-        <td colspan="8">
-          Could not load tasks.
-        </td>
-      </tr>
-    `;
-
-    if (message) {
-      message.textContent =
-        e.message;
-    }
-  }
-}
-
-
-/* =========================================================
-   TASK ROW
-========================================================= */
-
-function renderTaskRow(task) {
-
-  const active =
-    Number(task.active) === 1;
-
-
-  const proof =
-    Number(task.proof_required) === 1
-      ? "Required"
-      : "Not required";
-
-
-  const start =
-    task.start_at
-      ? formatDate(task.start_at)
-      : "Any time";
-
-
-  const end =
-    task.end_at
-      ? formatDate(task.end_at)
-      : "No end";
-
-
-  const statusClass =
-    active
-      ? "task-active"
-      : "task-inactive";
-
-
-  const statusText =
-    active
-      ? "Active"
-      : "Disabled";
-
+body.innerHTML = users.map(u => {
+
+  const vip =
+    u.active_vip?.plan_name
+      ? escapeHtml(
+          u.active_vip.plan_name
+        )
+      : "No active VIP";
+
+  const vipExpiry =
+    u.active_vip?.expires_at
+      ? escapeHtml(
+          formatDate(
+            u.active_vip.expires_at
+          )
+        )
+      : "";
+
+  const joined =
+    u.created_at
+      ? escapeHtml(
+          formatDate(
+            u.created_at
+          )
+        )
+      : "—";
 
   return `
     <tr>
 
-      <td class="task-title-cell">
-
-        <div class="task-title-main">
+      <td>
+        <div class="user-main">
           ${escapeHtml(
-            task.title || "Untitled Task"
+            u.mobile ||
+            u.id ||
+            "—"
           )}
         </div>
 
-        <div class="task-title-sub">
+        <div class="user-sub">
           ${escapeHtml(
-            task.description || ""
+            u.id || ""
           )}
         </div>
+      </td>
 
-        <div class="task-id">
-          ID:
+      <td>
+        <span class="status ${escapeHtml(
+          u.status || ""
+        )}">
           ${escapeHtml(
-            task.id || ""
+            u.status || "—"
           )}
-        </div>
-
-      </td>
-
-
-      <td>
-        ${escapeHtml(
-          task.task_type || "other"
-        )}
-      </td>
-
-
-      <td>
-        <strong>
-          ৳${money(task.reward)}
-        </strong>
-      </td>
-
-
-      <td>
-        ${Number(
-          task.daily_limit || 0
-        )}
-      </td>
-
-
-      <td>
-        ${proof}
-      </td>
-
-
-      <td>
-        <span class="${statusClass}">
-          ${statusText}
         </span>
       </td>
 
-
       <td>
+        <strong>
+          ৳${money(u.balance)}
+        </strong>
 
-        <div>
-          ${escapeHtml(
-            start
-          )}
+        <div class="user-sub">
+          Earned:
+          ৳${money(u.total_earned)}
+          <br>
+          Withdrawn:
+          ৳${money(u.total_withdrawn)}
         </div>
-
-        <div class="task-title-sub">
-          ${escapeHtml(
-            end
-          )}
-        </div>
-
       </td>
 
+      <td>
+        ${vip}
+
+        <div class="user-sub">
+          ${vipExpiry}
+        </div>
+      </td>
 
       <td>
+        ${escapeHtml(
+          u.referral_id || "—"
+        )}
 
-        <div class="task-actions">
-
-          <button
-            class="task-small-btn task-edit-btn"
-            data-task-action="edit"
-            data-task-id="${escapeHtml(
-              task.id
-            )}">
-            Edit
-          </button>
-
-          <button
-            class="task-small-btn task-toggle-btn"
-            data-task-action="toggle"
-            data-task-id="${escapeHtml(
-              task.id
-            )}">
-            ${active ? "Disable" : "Enable"}
-          </button>
-
+        <div class="user-sub">
+          Referred by:
+          ${escapeHtml(
+            u.referred_by || "—"
+          )}
         </div>
+      </td>
 
+      <td>
+        ${joined}
       </td>
 
     </tr>
   `;
+
+}).join("");
+
+}catch(e){
+
+body.innerHTML =
+  "<tr><td colspan='6'>Could not load users.</td></tr>";
+
+if(msg){
+  msg.textContent =
+    e.message;
 }
 
+}
+}
 
 /* =========================================================
-   OPEN NEW TASK FORM
+PENDING SUBMISSION COUNT
 ========================================================= */
 
-function openNewTaskForm() {
+async function loadSubmissionCount(){
 
-  const editor =
-    $("taskEditor");
+try{
 
-  if (!editor) return;
+const {
+  data
+} = await api(
+  "/api/admin/task-submissions?status=pending"
+);
+
+const list =
+  data.submissions || [];
+
+if($("statPending")){
+
+  $("statPending").textContent =
+    String(list.length);
+}
+
+}catch{
+
+if($("statPending")){
+  $("statPending").textContent = "—";
+}
+
+}
+}
+
+/* =========================================================
+TASK SUBMISSIONS
+========================================================= */
+
+async function loadSubmissions(){
+
+const box =
+$("submissionsList");
+
+const msg =
+$("submissionsMessage");
+
+if(!box) return;
+
+box.innerHTML =
+"Loading...";
+
+if(msg){
+msg.textContent = "";
+}
+
+try{
+
+const {
+  data
+} = await api(
+  "/api/admin/task-submissions?status=pending"
+);
+
+const list =
+  data.submissions || [];
+
+if($("statPending")){
+
+  $("statPending").textContent =
+    String(list.length);
+}
+
+if(!list.length){
+
+  box.innerHTML =
+    "<div class='notice'>No pending task proofs.</div>";
+
+  return;
+}
+
+box.innerHTML = "";
+
+list.forEach(item => {
+
+  const card =
+    document.createElement("div");
+
+  card.className =
+    "submission-card";
+
+  card.innerHTML = `
+
+    <strong>
+      ${escapeHtml(
+        item.task_title ||
+        "Task"
+      )}
+    </strong>
+
+    <div class="user-sub">
+      User:
+      ${escapeHtml(
+        item.user_mobile ||
+        item.user_id ||
+        "—"
+      )}
+
+      · Reward:
+      ৳${money(item.reward)}
+    </div>
+
+    <div class="proof"></div>
+
+    <textarea
+      class="review-note"
+      placeholder="Optional admin note / rejection reason"
+    ></textarea>
+
+    <div class="review-actions">
+
+      <button class="approve">
+        Approve
+      </button>
+
+      <button class="reject">
+        Reject
+      </button>
+
+    </div>
+  `;
+
+  card.querySelector(".proof")
+    .textContent =
+      item.proof ||
+      "(No proof)";
+
+  const note =
+    card.querySelector(
+      ".review-note"
+    );
+
+  card.querySelector(".approve")
+    .onclick = () =>
+      reviewSubmission(
+        item.id,
+        "approve",
+        note.value
+      );
+
+  card.querySelector(".reject")
+    .onclick = () =>
+      reviewSubmission(
+        item.id,
+        "reject",
+        note.value
+      );
+
+  box.appendChild(card);
+
+});
+
+}catch(e){
+
+box.innerHTML = "";
+
+if(msg){
+  msg.textContent =
+    e.message;
+}
+
+}
+}
+
+async function reviewSubmission(
+id,
+action,
+note
+){
+
+if(
+!confirm(
+action === "approve"
+? "Approve this submission and credit the reward?"
+: "Reject this submission?"
+)
+){
+
+return;
+
+}
+
+try{
+
+const {
+  data
+} = await api(
+  "/api/admin/task-submissions/" +
+  encodeURIComponent(id) +
+  "/" +
+  action,
+  {
+    method: "POST",
+    body: JSON.stringify({
+      note
+    })
+  }
+);
+
+if(!data.success){
+
+  throw new Error(
+    data.error ||
+    "Action failed."
+  );
+}
+
+await loadSubmissions();
+
+await loadUsers();
+
+}catch(e){
+
+alert(e.message);
+
+}
+}
+
+/* =========================================================
+TASK MANAGEMENT
+========================================================= */
+
+async function loadTasks(){
+
+const body =
+$("tasksTableBody");
+
+const msg =
+$("tasksMessage");
+
+if(!body) return;
+
+body.innerHTML =
+"<tr><td colspan='7'>Loading tasks...</td></tr>";
+
+if(msg){
+msg.textContent = "";
+}
+
+try{
+
+const {
+  data
+} = await api(
+  "/api/admin/tasks"
+);
+
+if(!data.success){
+
+  throw new Error(
+    data.error ||
+    "Could not load tasks."
+  );
+}
+
+const tasks =
+  data.tasks || [];
+
+if(!tasks.length){
+
+  body.innerHTML = `
+    <tr>
+      <td colspan="7">
+        No tasks created yet.
+      </td>
+    </tr>
+  `;
+
+  return;
+}
+
+body.innerHTML =
+  tasks.map(task => {
+
+    const active =
+      Number(task.active) === 1;
+
+    const proof =
+      Number(task.proof_required) === 1
+        ? "Required"
+        : "No";
+
+    return `
+
+      <tr>
+
+        <td>
+
+          <div class="user-main">
+            ${escapeHtml(
+              task.title ||
+              "Untitled Task"
+            )}
+          </div>
+
+          <div class="user-sub">
+            ${escapeHtml(
+              task.id || ""
+            )}
+          </div>
+
+        </td>
+
+        <td>
+          ${escapeHtml(
+            task.task_type ||
+            "—"
+          )}
+        </td>
+
+        <td>
+          <strong>
+            ৳${money(task.reward)}
+          </strong>
+        </td>
+
+        <td>
+          ${escapeHtml(
+            task.daily_limit ??
+            "—"
+          )}
+        </td>
+
+        <td>
+          ${proof}
+        </td>
+
+        <td>
+
+          <span class="status ${
+            active
+              ? "active"
+              : "inactive"
+          }">
+
+            ${
+              active
+                ? "Active"
+                : "Disabled"
+            }
+
+          </span>
+
+        </td>
+
+        <td>
+
+          <div class="review-actions">
+
+            <button
+              class="secondary-btn"
+              data-edit-task="${escapeHtml(
+                task.id
+              )}"
+            >
+              Edit
+            </button>
+
+            <button
+              class="${
+                active
+                  ? "reject"
+                  : "approve"
+              }"
+              data-toggle-task="${escapeHtml(
+                task.id
+              )}"
+              data-active="${
+                active ? "1" : "0"
+              }"
+            >
+
+              ${
+                active
+                  ? "Disable"
+                  : "Enable"
+              }
+
+            </button>
+
+          </div>
+
+        </td>
+
+      </tr>
+
+    `;
+
+  }).join("");
 
 
-  $("taskEditorTitle").textContent =
-    "Add New Task";
+body
+  .querySelectorAll(
+    "[data-edit-task]"
+  )
+  .forEach(button => {
+
+    button.onclick = () => {
+
+      const id =
+        button.dataset.editTask;
+
+      const task =
+        tasks.find(
+          item =>
+            String(item.id) ===
+            String(id)
+        );
+
+      if(task){
+
+        openTaskForm(task);
+      }
+
+    };
+
+  });
 
 
-  $("taskId").value = "";
+body
+  .querySelectorAll(
+    "[data-toggle-task]"
+  )
+  .forEach(button => {
 
-  $("taskTitle").value = "";
+    button.onclick = async () => {
 
-  $("taskDescription").value = "";
+      const id =
+        button.dataset.toggleTask;
 
-  $("taskType").value =
-    "visit";
+      const currentlyActive =
+        button.dataset.active === "1";
 
-  $("taskTargetUrl").value =
-    "";
+      await toggleTask(
+        id,
+        currentlyActive
+      );
 
-  $("taskReward").value =
-    "5";
+    };
 
-  $("taskDailyLimit").value =
-    "1";
+  });
 
-  $("taskStartAt").value =
-    "";
+}catch(e){
 
-  $("taskEndAt").value =
-    "";
+body.innerHTML =
+  "<tr><td colspan='7'>Could not load tasks.</td></tr>";
 
-  $("taskProofRequired").checked =
-    true;
+if(msg){
+  msg.textContent =
+    e.message;
+}
 
-  $("taskActive").checked =
-    true;
+}
+}
 
+/* =========================================================
+TASK FORM
+========================================================= */
 
-  editor.classList.remove(
-    "hidden"
+function openTaskForm(task = null){
+
+const editor =
+$("taskEditor");
+
+if(!editor) return;
+
+editor.classList.remove("hidden");
+
+if(task){
+
+$("taskEditorTitle").textContent =
+  "Edit Task";
+
+$("taskId").value =
+  task.id || "";
+
+$("taskTitle").value =
+  task.title || "";
+
+$("taskType").value =
+  task.task_type || "website";
+
+$("taskTargetUrl").value =
+  task.target_url || "";
+
+$("taskReward").value =
+  task.reward ?? "";
+
+$("taskDailyLimit").value =
+  task.daily_limit ?? 1;
+
+$("taskProofRequired").value =
+  Number(task.proof_required) === 1
+    ? "1"
+    : "0";
+
+$("taskDescription").value =
+  task.description || "";
+
+$("taskActive").value =
+  Number(task.active) === 1
+    ? "1"
+    : "0";
+
+$("taskStartAt").value =
+  toDateTimeLocal(
+    task.start_at
   );
 
-
-  editor.scrollIntoView({
-    behavior: "smooth",
-    block: "start"
-  });
-}
-
-
-/* =========================================================
-   EDIT TASK
-========================================================= */
-
-function editTask(id) {
-
-  const task =
-    adminTasks.find(
-      item =>
-        String(item.id) ===
-        String(id)
-    );
-
-
-  if (!task) {
-
-    alert(
-      "Task could not be found."
-    );
-
-    return;
-  }
-
-
-  const editor =
-    $("taskEditor");
-
-  if (!editor) return;
-
-
-  $("taskEditorTitle").textContent =
-    "Edit Task";
-
-
-  $("taskId").value =
-    task.id || "";
-
-
-  $("taskTitle").value =
-    task.title || "";
-
-
-  $("taskDescription").value =
-    task.description || "";
-
-
-  $("taskType").value =
-    task.task_type || "other";
-
-
-  /*
-   * If an old task has a custom
-   * task_type not present in the
-   * select list, temporarily add it.
-   */
-  const typeSelect =
-    $("taskType");
-
-  const typeValue =
-    task.task_type || "other";
-
-
-  const exists =
-    Array.from(
-      typeSelect.options
-    ).some(
-      option =>
-        option.value ===
-        typeValue
-    );
-
-
-  if (!exists) {
-
-    const option =
-      document.createElement(
-        "option"
-      );
-
-    option.value =
-      typeValue;
-
-    option.textContent =
-      typeValue;
-
-    typeSelect.appendChild(
-      option
-    );
-
-  }
-
-
-  typeSelect.value =
-    typeValue;
-
-
-  $("taskTargetUrl").value =
-    task.target_url || "";
-
-
-  $("taskReward").value =
-    Number(task.reward || 0);
-
-
-  $("taskDailyLimit").value =
-    Number(
-      task.daily_limit || 0
-    );
-
-
-  $("taskStartAt").value =
-    toDateTimeLocal(
-      task.start_at
-    );
-
-
-  $("taskEndAt").value =
-    toDateTimeLocal(
-      task.end_at
-    );
-
-
-  $("taskProofRequired").checked =
-    Number(
-      task.proof_required
-    ) === 1;
-
-
-  $("taskActive").checked =
-    Number(
-      task.active
-    ) === 1;
-
-
-  editor.classList.remove(
-    "hidden"
+$("taskEndAt").value =
+  toDateTimeLocal(
+    task.end_at
   );
 
+}else{
 
-  editor.scrollIntoView({
-    behavior: "smooth",
-    block: "start"
-  });
+$("taskEditorTitle").textContent =
+  "Add New Task";
+
+$("taskId").value = "";
+
+$("taskTitle").value = "";
+
+$("taskType").value =
+  "website";
+
+$("taskTargetUrl").value = "";
+
+$("taskReward").value = "";
+
+$("taskDailyLimit").value =
+  "1";
+
+$("taskProofRequired").value =
+  "1";
+
+$("taskDescription").value = "";
+
+$("taskActive").value =
+  "1";
+
+$("taskStartAt").value = "";
+
+$("taskEndAt").value = "";
+
+}
+
+editor.scrollIntoView({
+behavior: "smooth",
+block: "start"
+});
+}
+
+function closeTaskForm(){
+
+const editor =
+$("taskEditor");
+
+if(!editor) return;
+
+editor.classList.add("hidden");
+
+if($("taskForm")){
+$("taskForm").reset();
+}
+
+if($("taskId")){
+$("taskId").value = "";
+}
+
+if($("taskDailyLimit")){
+$("taskDailyLimit").value =
+"1";
+}
+
+if($("taskProofRequired")){
+$("taskProofRequired").value =
+"1";
+}
+
+if($("taskActive")){
+$("taskActive").value =
+"1";
+}
+
+if($("taskFormMessage")){
+$("taskFormMessage").textContent =
+"";
+}
+}
+
+/* =========================================================
+SAVE TASK
+========================================================= */
+
+async function saveTask(event){
+
+event.preventDefault();
+
+const message =
+$("taskFormMessage");
+
+const saveButton =
+$("saveTaskBtn");
+
+if(message){
+message.textContent =
+"Saving task...";
+}
+
+if(saveButton){
+saveButton.disabled = true;
+}
+
+try{
+
+const id =
+  $("taskId").value.trim();
+
+const title =
+  $("taskTitle").value.trim();
+
+const taskType =
+  $("taskType").value;
+
+const targetUrl =
+  $("taskTargetUrl").value.trim();
+
+const reward =
+  Number(
+    $("taskReward").value
+  );
+
+const dailyLimit =
+  Number(
+    $("taskDailyLimit").value
+  );
+
+const proofRequired =
+  Number(
+    $("taskProofRequired").value
+  );
+
+const description =
+  $("taskDescription").value.trim();
+
+const active =
+  Number(
+    $("taskActive").value
+  );
+
+const startAt =
+  $("taskStartAt").value ||
+  null;
+
+const endAt =
+  $("taskEndAt").value ||
+  null;
+
+
+if(!title){
+
+  throw new Error(
+    "Task title is required."
+  );
+}
+
+if(
+  !Number.isFinite(reward) ||
+  reward < 0
+){
+
+  throw new Error(
+    "Enter a valid reward."
+  );
+}
+
+if(
+  !Number.isInteger(dailyLimit) ||
+  dailyLimit < 0
+){
+
+  throw new Error(
+    "Daily limit must be a whole number."
+  );
+}
+
+if(
+  proofRequired !== 0 &&
+  proofRequired !== 1
+){
+
+  throw new Error(
+    "Invalid proof setting."
+  );
 }
 
 
-/* =========================================================
-   CLOSE TASK FORM
-========================================================= */
+const payload = {
 
-function closeTaskForm() {
+  title,
 
-  const editor =
-    $("taskEditor");
+  description,
 
-  if (editor) {
-    editor.classList.add(
-      "hidden"
-    );
-  }
-}
+  task_type:
+    taskType || "website",
 
+  target_url:
+    targetUrl,
 
-/* =========================================================
-   SAVE TASK
-========================================================= */
+  reward,
 
-async function saveTask(event) {
+  daily_limit:
+    dailyLimit,
 
-  event.preventDefault();
+  proof_required:
+    proofRequired,
 
+  active:
 
-  const saveButton =
-    $("saveTaskBtn");
-
-  const message =
-    $("tasksMessage");
-
-
-  const id =
-    $("taskId").value.trim();
-
-
-  const title =
-    $("taskTitle").value.trim();
-
-
-  const description =
-    $("taskDescription").value.trim();
-
-
-  const taskType =
-    $("taskType").value.trim();
-
-
-  const targetUrl =
-    $("taskTargetUrl").value.trim();
-
-
-  const reward =
-    Number(
-      $("taskReward").value
-    );
-
-
-  const dailyLimit =
-    Number(
-      $("taskDailyLimit").value
-    );
-
-
-  const proofRequired =
-    $("taskProofRequired").checked
+    active === 1
       ? 1
-      : 0;
+      : 0,
+
+  start_at:
+    startAt,
+
+  end_at:
+    endAt
+};
 
 
-  const active =
-    $("taskActive").checked
-      ? 1
-      : 0;
+let result;
 
+if(id){
 
-  const startAt =
-    fromDateTimeLocal(
-      $("taskStartAt").value
+  result =
+    await api(
+      "/api/admin/tasks/" +
+      encodeURIComponent(id),
+      {
+        method: "PUT",
+        body:
+          JSON.stringify(
+            payload
+          )
+      }
     );
 
-
-  const endAt =
-    fromDateTimeLocal(
-      $("taskEndAt").value
-    );
-
-
-  if (!title) {
-
-    alert(
-      "Task title is required."
-    );
-
-    return;
-  }
-
-
-  if (!Number.isFinite(reward) ||
-      reward < 0) {
-
-    alert(
-      "Reward must be 0 or greater."
-    );
-
-    return;
-  }
-
-
-  if (!Number.isInteger(
-        dailyLimit
-      ) ||
-      dailyLimit < 0) {
-
-    alert(
-      "Daily limit must be a whole number of 0 or greater."
-    );
-
-    return;
-  }
-
-
-  if (startAt &&
-      endAt) {
-
-    const start =
-      new Date(startAt);
-
-    const end =
-      new Date(endAt);
-
-
-    if (
-      !Number.isNaN(start.getTime()) &&
-      !Number.isNaN(end.getTime()) &&
-      end <= start
-    ) {
-
-      alert(
-        "End time must be later than start time."
-      );
-
-      return;
-    }
-  }
-
-
-  const payload = {
-
-    title,
-
-    description,
-
-    task_type:
-      taskType || "other",
-
-    target_url:
-      targetUrl,
-
-    reward,
-
-    daily_limit:
-      dailyLimit,
-
-    proof_required:
-      proofRequired,
-
-    active,
-
-    start_at:
-      startAt,
-
-    end_at:
-      endAt
-  };
-
-
-  try {
-
-    saveButton.disabled =
-      true;
-
-    saveButton.textContent =
-      "Saving...";
-
-
-    const method =
-      id
-        ? "PUT"
-        : "POST";
-
-
-    const path =
-      id
-        ? "/api/admin/tasks/" +
-          encodeURIComponent(id)
-        : "/api/admin/tasks";
-
-
-    const {
-      response,
-      data
-    } =
-      await api(
-        path,
-        {
-          method,
-          body:
-            JSON.stringify(
-              payload
-            )
-        }
-      );
-
-
-    if (!response.ok ||
-        !data.success) {
-
-      throw new Error(
-        data.error ||
-        "Could not save task."
-      );
-    }
-
-
-    if (message) {
-
-      message.textContent =
-        id
-          ? "Task updated successfully."
-          : "Task created successfully.";
-    }
-
-
-    closeTaskForm();
-
-    await loadTasks();
-
-
-  } catch (e) {
-
-    if (message) {
-      message.textContent =
-        e.message;
-    }
-
-    alert(e.message);
-
-
-  } finally {
-
-    saveButton.disabled =
-      false;
-
-    saveButton.textContent =
-      "Save Task";
-  }
-}
-
-
-/* =========================================================
-   TOGGLE TASK
-========================================================= */
-
-async function toggleTask(id) {
-
-  const task =
-    adminTasks.find(
-      item =>
-        String(item.id) ===
-        String(id)
-    );
-
-
-  if (!task) {
-
-    alert(
-      "Task could not be found."
-    );
-
-    return;
-  }
-
-
-  const currentlyActive =
-    Number(task.active) === 1;
-
-
-  const newStatus =
-    currentlyActive
-      ? 0
-      : 1;
-
-
-  const question =
-    currentlyActive
-      ? "Disable this task?\n\nExisting submission history will remain safe."
-      : "Enable this task?";
-
-
-  if (!confirm(question)) {
-    return;
-  }
-
-
-  try {
-
-    const {
-      response,
-      data
-    } =
-      await api(
-        "/api/admin/tasks/" +
-        encodeURIComponent(
-          id
-        ),
-        {
-          method: "PUT",
-
-          body:
-            JSON.stringify({
-              title:
-                task.title || "",
-
-              description:
-                task.description || "",
-
-              task_type:
-                task.task_type || "other",
-
-              target_url:
-                task.target_url || "",
-
-              reward:
-                Number(
-                  task.reward || 0
-                ),
-
-              daily_limit:
-                Number(
-                  task.daily_limit || 0
-                ),
-
-              proof_required:
-                Number(
-                  task.proof_required || 0
-                ),
-
-              active:
-                newStatus,
-
-              start_at:
-                task.start_at || null,
-
-              end_at:
-                task.end_at || null
-            })
-        }
-      );
-
-
-    if (!response.ok ||
-        !data.success) {
-
-      throw new Error(
-        data.error ||
-        "Could not change task status."
-      );
-    }
-
-
-    await loadTasks();
-
-
-  } catch (e) {
-
-    alert(e.message);
-  }
-}
-
-
-/* =========================================================
-   TASK BUTTON EVENTS
-========================================================= */
-
-function handleTaskTableClick(event) {
-
-  const button =
-    event.target.closest(
-      "[data-task-action]"
-    );
-
-
-  if (!button) {
-    return;
-  }
-
-
-  const action =
-    button.dataset.taskAction;
-
-
-  const id =
-    button.dataset.taskId;
-
-
-  if (!id) {
-    return;
-  }
-
-
-  if (action === "edit") {
-    editTask(id);
-  }
-
-
-  if (action === "toggle") {
-    toggleTask(id);
-  }
-}
-
-
-/* =========================================================
-   LOGOUT
-========================================================= */
-
-async function logout() {
-
-  try {
-
-    await fetch(
-      "/api/admin/logout",
+}else{
+
+  result =
+    await api(
+      "/api/admin/tasks",
       {
         method: "POST",
-        credentials: "include"
+        body:
+          JSON.stringify(
+            payload
+          )
       }
     );
-
-  } catch {}
-
-
-  location.href =
-    "/admin.html";
 }
 
 
-/* =========================================================
-   FORMATTERS
-========================================================= */
+if(
+  !result.data.success
+){
 
-function money(value) {
-
-  const number =
-    Number(value || 0);
-
-  return number.toFixed(2);
-}
-
-
-function formatDate(value) {
-
-  const date =
-    new Date(value);
-
-  if (
-    Number.isNaN(
-      date.getTime()
-    )
-  ) {
-
-    return String(value);
-  }
-
-
-  return date.toLocaleString();
-}
-
-
-/*
- * Convert database datetime into
- * datetime-local input format.
- */
-function toDateTimeLocal(value) {
-
-  if (!value) {
-    return "";
-  }
-
-
-  const date =
-    new Date(value);
-
-
-  if (
-    Number.isNaN(
-      date.getTime()
-    )
-  ) {
-
-    return String(value)
-      .replace(" ", "T")
-      .slice(0,16);
-  }
-
-
-  const year =
-    date.getFullYear();
-
-
-  const month =
-    String(
-      date.getMonth() + 1
-    ).padStart(2, "0");
-
-
-  const day =
-    String(
-      date.getDate()
-    ).padStart(2, "0");
-
-
-  const hours =
-    String(
-      date.getHours()
-    ).padStart(2, "0");
-
-
-  const minutes =
-    String(
-      date.getMinutes()
-    ).padStart(2, "0");
-
-
-  return (
-    year +
-    "-" +
-    month +
-    "-" +
-    day +
-    "T" +
-    hours +
-    ":" +
-    minutes
+  throw new Error(
+    result.data.error ||
+    "Could not save task."
   );
 }
 
 
-/*
- * Convert datetime-local value
- * into a Worker/D1 friendly UTC
- * ISO string.
- */
-function fromDateTimeLocal(value) {
+if(message){
 
-  if (!value) {
-    return null;
-  }
-
-
-  const date =
-    new Date(value);
-
-
-  if (
-    Number.isNaN(
-      date.getTime()
-    )
-  ) {
-
-    return null;
-  }
-
-
-  return date.toISOString();
+  message.textContent =
+    id
+      ? "Task updated successfully."
+      : "Task created successfully.";
 }
 
 
+await loadTasks();
+
+setTimeout(
+  closeTaskForm,
+  500
+);
+
+}catch(e){
+
+if(message){
+  message.textContent =
+    e.message;
+}
+
+}finally{
+
+if(saveButton){
+  saveButton.disabled = false;
+}
+
+}
+}
+
 /* =========================================================
-   HTML ESCAPE
+ENABLE / DISABLE TASK
 ========================================================= */
 
-function escapeHtml(value) {
+async function toggleTask(
+id,
+currentlyActive
+){
 
-  return String(
-    value ?? ""
-  )
-  .replaceAll(
-    "&",
-    "&amp;"
-  )
-  .replaceAll(
-    "<",
-    "&lt;"
-  )
-  .replaceAll(
-    ">",
-    "&gt;"
-  )
-  .replaceAll(
-    '"',
-    "&quot;"
-  )
-  .replaceAll(
-    "'",
-    "&#039;"
+const action =
+currentlyActive
+? "disable"
+: "enable";
+
+const question =
+currentlyActive
+? "Disable this task? Existing submission history will be kept."
+: "Enable this task?";
+
+if(!confirm(question)){
+return;
+}
+
+try{
+
+const {
+  data
+} = await api(
+  "/api/admin/tasks/" +
+  encodeURIComponent(id),
+  {
+    method: "PUT",
+    body: JSON.stringify({
+      active:
+        currentlyActive
+          ? 0
+          : 1
+    })
+  }
+);
+
+if(!data.success){
+
+  throw new Error(
+    data.error ||
+    "Could not " +
+    action +
+    " task."
   );
 }
 
+await loadTasks();
 
-/* =========================================================
-   SECTION NAVIGATION
-========================================================= */
+}catch(e){
 
-function showSection(name) {
+alert(e.message);
 
-  document
-    .querySelectorAll(
-      ".panel-section"
-    )
-    .forEach(
-      section =>
-        section.classList.add(
-          "hidden"
-        )
-    );
-
-
-  const target =
-    $("section-" + name);
-
-
-  if (target) {
-
-    target.classList.remove(
-      "hidden"
-    );
-  }
-
-
-  document
-    .querySelectorAll(
-      ".nav-item"
-    )
-    .forEach(button => {
-
-      button.classList.toggle(
-        "active",
-        button.dataset.section ===
-        name
-      );
-
-    });
-
-
-  if (name === "users") {
-    loadUsers();
-  }
-
-
-  if (name === "submissions") {
-    loadSubmissions();
-  }
-
-
-  if (name === "tasks") {
-    loadTasks();
-  }
+}
 }
 
-
 /* =========================================================
-   LOGIN PAGE
+LOGOUT
 ========================================================= */
 
-function setupLoginPage() {
+async function logout(){
 
-  const form =
-    $("adminLoginForm");
+try{
 
-
-  if (!form) {
-    return false;
+await fetch(
+  "/api/admin/logout",
+  {
+    method: "POST",
+    credentials: "include"
   }
+);
 
+}catch{}
 
-  form.addEventListener(
-    "submit",
-    async event => {
+location.href =
+"/admin.html";
+}
 
-      event.preventDefault();
+/* =========================================================
+HELPERS
+========================================================= */
 
+function money(value){
 
-      const message =
-        $("loginMessage");
+return Number(
+value || 0
+).toFixed(2);
+}
 
+function formatDate(value){
 
-      if (message) {
-        message.textContent =
+const d =
+new Date(value);
+
+return Number.isNaN(
+d.getTime()
+)
+? String(value)
+: d.toLocaleString();
+}
+
+function toDateTimeLocal(value){
+
+if(!value){
+return "";
+}
+
+const d =
+new Date(value);
+
+if(
+Number.isNaN(
+d.getTime()
+)
+){
+
+return String(value)
+  .replace(" ", "T")
+  .slice(0,16);
+
+}
+
+const pad =
+n =>
+String(n)
+.padStart(2,"0");
+
+return (
+d.getFullYear() +
+"-" +
+pad(d.getMonth()+1) +
+"-" +
+pad(d.getDate()) +
+"T" +
+pad(d.getHours()) +
+":" +
+pad(d.getMinutes())
+);
+}
+
+function escapeHtml(value){
+
+return String(
+value ?? ""
+)
+.replaceAll(
+"&",
+"&"
+)
+.replaceAll(
+"<",
+"<"
+)
+.replaceAll(
+">",
+">"
+)
+.replaceAll(
+'"',
+"""
+)
+.replaceAll(
+"'",
+"'"
+);
+}
+
+/* =========================================================
+SECTION NAVIGATION
+========================================================= */
+
+function showSection(name){
+
+document
+.querySelectorAll(
+".panel-section"
+)
+.forEach(section => {
+
+  section.classList.add(
+    "hidden"
+  );
+
+});
+
+const target =
+$("section-" + name);
+
+if(target){
+
+target.classList.remove(
+  "hidden"
+);
+
+}
+
+document
+.querySelectorAll(
+".nav-item"
+)
+.forEach(button => {
+
+  button.classList.toggle(
+    "active",
+    button.dataset.section ===
+    name
+  );
+
+});
+
+if(name === "users"){
+loadUsers();
+}
+
+if(name === "submissions"){
+loadSubmissions();
+}
+
+if(name === "tasks"){
+loadTasks();
+}
+}
+
+/* =========================================================
+STARTUP
+========================================================= */
+
+document.addEventListener(
+"DOMContentLoaded",
+async () => {
+
+/*
+ * Admin login page
+ */
+
+if($("adminLoginForm")){
+
+  $("adminLoginForm")
+    .addEventListener(
+      "submit",
+      async event => {
+
+        event.preventDefault();
+
+        $("loginMessage").textContent =
           "Signing in...";
-      }
 
+        try{
 
-      try {
-
-        const {
-          response,
-          data
-        } =
-          await api(
+          const {
+            response,
+            data
+          } = await api(
             "/api/admin/login",
             {
               method: "POST",
-
               body:
                 JSON.stringify({
                   username:
@@ -1654,230 +1355,179 @@ function setupLoginPage() {
           );
 
 
-        if (
-          !response.ok ||
-          !data.success
-        ) {
+          if(
+            !response.ok ||
+            !data.success
+          ){
 
-          throw new Error(
-            data.error ||
-            "Login failed."
-          );
+            throw new Error(
+              data.error ||
+              "Login failed."
+            );
+          }
+
+
+          location.href =
+            "/admin-dashboard.html";
+
+        }catch(e){
+
+          $("loginMessage")
+            .textContent =
+              e.message;
         }
 
-
-        location.href =
-          "/admin-dashboard.html";
-
-
-      } catch (e) {
-
-        if (message) {
-          message.textContent =
-            e.message;
-        }
       }
+    );
 
-    }
-  );
-
-
-  return true;
+  return;
 }
 
 
-/* =========================================================
-   DASHBOARD INIT
-========================================================= */
+/*
+ * Dashboard
+ */
 
-document.addEventListener(
-  "DOMContentLoaded",
-  async () => {
-
-    /*
-     * If this is the login page,
-     * stop here.
-     */
-    if (
-      setupLoginPage()
-    ) {
-      return;
-    }
+if(!$("adminIdentity")){
+  return;
+}
 
 
-    /*
-     * If this is not the
-     * dashboard page, stop.
-     */
-    if (!$("adminIdentity")) {
-      return;
-    }
+if(!await checkAdmin()){
+  return;
+}
 
 
-    /*
-     * Verify admin session.
-     */
-    if (
-      !await checkAdmin()
-    ) {
-      return;
-    }
+/* Logout */
+
+if($("logoutBtn")){
+
+  $("logoutBtn")
+    .onclick =
+      logout;
+}
 
 
-    /* -----------------------------
-       LOGOUT
-    ------------------------------ */
+/* Users */
 
-    if ($("logoutBtn")) {
+if($("refreshUsersBtn")){
 
-      $("logoutBtn")
-        .onclick =
-          logout;
-    }
+  $("refreshUsersBtn")
+    .onclick =
+      loadUsers;
+}
 
+if($("searchUsersBtn")){
 
-    /* -----------------------------
-       USERS
-    ------------------------------ */
+  $("searchUsersBtn")
+    .onclick =
+      loadUsers;
+}
 
-    if ($("refreshUsersBtn")) {
+if($("userSearch")){
 
-      $("refreshUsersBtn")
-        .onclick =
-          loadUsers;
-    }
+  $("userSearch")
+    .addEventListener(
+      "keydown",
+      event => {
 
+        if(
+          event.key === "Enter"
+        ){
 
-    if ($("searchUsersBtn")) {
+          loadUsers();
+        }
 
-      $("searchUsersBtn")
-        .onclick =
-          loadUsers;
-    }
-
-
-    if ($("userSearch")) {
-
-      $("userSearch")
-        .addEventListener(
-          "keydown",
-          event => {
-
-            if (
-              event.key ===
-              "Enter"
-            ) {
-
-              loadUsers();
-            }
-
-          }
-        );
-    }
+      }
+    );
+}
 
 
-    /* -----------------------------
-       SUBMISSIONS
-    ------------------------------ */
+/* Submissions */
 
-    if ($("refreshSubmissionsBtn")) {
+if($("refreshSubmissionsBtn")){
 
-      $("refreshSubmissionsBtn")
-        .onclick =
-          loadSubmissions;
-    }
+  $("refreshSubmissionsBtn")
+    .onclick =
+      loadSubmissions;
+}
 
 
-    /* -----------------------------
-       TASKS
-    ------------------------------ */
+/* Tasks */
 
-    if ($("addTaskBtn")) {
+if($("refreshTasksBtn")){
 
-      $("addTaskBtn")
-        .onclick =
-          openNewTaskForm;
-    }
+  $("refreshTasksBtn")
+    .onclick =
+      loadTasks;
+}
 
 
-    if ($("refreshTasksBtn")) {
+if($("addTaskBtn")){
 
-      $("refreshTasksBtn")
-        .onclick =
-          loadTasks;
-    }
-
-
-    if ($("cancelTaskBtn")) {
-
-      $("cancelTaskBtn")
-        .onclick =
-          closeTaskForm;
-    }
+  $("addTaskBtn")
+    .onclick =
+      () =>
+        openTaskForm();
+}
 
 
-    if ($("taskForm")) {
+if($("cancelTaskBtn")){
 
-      $("taskForm")
-        .addEventListener(
-          "submit",
-          saveTask
-        );
-    }
+  $("cancelTaskBtn")
+    .onclick =
+      closeTaskForm;
+}
 
 
-    if ($("tasksTableBody")) {
+if($("taskForm")){
 
-      $("tasksTableBody")
-        .addEventListener(
-          "click",
-          handleTaskTableClick
-        );
-    }
-
-
-    /* -----------------------------
-       NAVIGATION
-    ------------------------------ */
-
-    document
-      .querySelectorAll(
-        ".nav-item"
-      )
-      .forEach(button => {
-
-        button.addEventListener(
-          "click",
-          () => {
-
-            if (
-              button.classList.contains(
-                "disabled-nav"
-              )
-            ) {
-              return;
-            }
+  $("taskForm")
+    .addEventListener(
+      "submit",
+      saveTask
+    );
+}
 
 
-            showSection(
-              button.dataset.section
-            );
+/* Navigation */
 
-          }
+document
+  .querySelectorAll(
+    ".nav-item"
+  )
+  .forEach(button => {
+
+    button.addEventListener(
+      "click",
+      () => {
+
+        if(
+          button.classList.contains(
+            "disabled-nav"
+          )
+        ){
+
+          return;
+        }
+
+        showSection(
+          button.dataset.section
         );
 
-      });
+      }
+    );
+
+  });
 
 
-    /* -----------------------------
-       INITIAL DATA
-    ------------------------------ */
+/* Initial data */
 
-    await loadUsers();
+await loadUsers();
 
-    await loadSubmissionCount();
+await loadSubmissionCount();
 
-  }
+}
 );
 
 })();
