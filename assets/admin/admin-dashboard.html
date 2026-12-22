@@ -1,370 +1,318 @@
-<!doctype html>
-<html lang="en">
+<!doctype html><html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-
 <title>PUREEARNX Admin Dashboard</title>
-
 <link rel="stylesheet" href="/admin/admin.css">
-
-<style>
-/* =========================================================
-   TASK MANAGEMENT
-========================================================= */
-
-.task-toolbar{
-  display:flex;
-  justify-content:space-between;
-  align-items:center;
-  gap:12px;
-  margin-bottom:18px;
-  flex-wrap:wrap;
-}
-
-.task-toolbar-left{
-  display:flex;
-  gap:10px;
-  flex-wrap:wrap;
-}
-
-.task-editor{
-  background:#fff;
-  border:1px solid #e5e7eb;
-  border-radius:14px;
-  padding:20px;
-  margin-bottom:20px;
-}
-
-.task-editor.hidden{
-  display:none;
-}
-
-.task-form-grid{
-  display:grid;
-  grid-template-columns:repeat(2,minmax(0,1fr));
-  gap:14px;
-}
-
-.task-form-group{
-  display:flex;
-  flex-direction:column;
-  gap:6px;
-}
-
-.task-form-group.full{
-  grid-column:1 / -1;
-}
-
-.task-form-group label{
-  font-size:13px;
-  font-weight:700;
-}
-
-.task-form-group input,
-.task-form-group select,
-.task-form-group textarea{
-  width:100%;
-  box-sizing:border-box;
-  padding:11px 12px;
-  border:1px solid #d1d5db;
-  border-radius:9px;
-  background:#fff;
-  font:inherit;
-}
-
-.task-form-group textarea{
-  min-height:100px;
-  resize:vertical;
-}
-
-.task-checkbox{
-  display:flex;
-  align-items:center;
-  gap:8px;
-  min-height:42px;
-}
-
-.task-checkbox input{
-  width:18px;
-  height:18px;
-}
-
-.task-form-actions{
-  display:flex;
-  gap:10px;
-  margin-top:18px;
-  flex-wrap:wrap;
-}
-
-.tasks-table-wrap{
-  overflow-x:auto;
-  background:#fff;
-  border:1px solid #e5e7eb;
-  border-radius:14px;
-}
-
-.tasks-table{
-  width:100%;
-  min-width:900px;
-  border-collapse:collapse;
-}
-
-.tasks-table th,
-.tasks-table td{
-  padding:12px;
-  border-bottom:1px solid #edf0f2;
-  text-align:left;
-  vertical-align:top;
-  font-size:13px;
-}
-
-.tasks-table th{
-  font-weight:700;
-  background:#f8fafc;
-}
-
-.task-title-cell{
-  min-width:190px;
-}
-
-.task-title-main{
-  font-weight:700;
-  margin-bottom:4px;
-}
-
-.task-title-sub{
-  color:#6b7280;
-  font-size:12px;
-  word-break:break-word;
-}
-
-.task-actions{
-  display:flex;
-  gap:7px;
-  flex-wrap:wrap;
-}
-
-.task-small-btn{
-  border:0;
-  border-radius:7px;
-  padding:7px 10px;
-  cursor:pointer;
-  font-weight:700;
-  font-size:12px;
-}
-
-.task-edit-btn{
-  background:#eef2ff;
-  color:#3730a3;
-}
-
-.task-toggle-btn{
-  background:#f3f4f6;
-  color:#374151;
-}
-
-.task-active{
-  color:#047857;
-  font-weight:700;
-}
-
-.task-inactive{
-  color:#b91c1c;
-  font-weight:700;
-}
-
-.task-message{
-  margin-bottom:14px;
-  min-height:20px;
-}
-
-.task-id{
-  font-family:monospace;
-  font-size:11px;
-  color:#6b7280;
-  word-break:break-all;
-}
-
-@media(max-width:700px){
-  .task-form-grid{
-    grid-template-columns:1fr;
-  }
-
-  .task-form-group.full{
-    grid-column:auto;
-  }
-
-  .task-editor{
-    padding:15px;
-  }
-}
-</style>
-</head>
-
-<body class="admin-app">
-
-<header class="topbar">
+</head><body class="admin-app"><header class="topbar">
   <div>
     <strong>PUREEARNX</strong>
     <span class="admin-label">ADMIN PANEL</span>
-  </div>
-
-  <div class="top-actions">
+  </div>  <div class="top-actions">
     <span id="adminIdentity">Checking session...</span>
     <button id="logoutBtn" class="dark-btn">Logout</button>
   </div>
-</header>
+</header><div class="layout">  <aside class="sidebar"><button class="nav-item active" data-section="overview">
+  Overview
+</button>
+
+<button class="nav-item" data-section="users">
+  Users
+</button>
+
+<button class="nav-item" data-section="submissions">
+  Task Submissions
+</button>
+
+<button class="nav-item" data-section="tasks">
+  Tasks
+</button>
+
+<button class="nav-item disabled-nav" data-section="withdrawals">
+  Withdrawals
+</button>
+
+<button class="nav-item disabled-nav" data-section="vip">
+  VIP Plans
+</button>
+
+<button class="nav-item disabled-nav" data-section="referrals">
+  Referrals
+</button>
+
+<button class="nav-item disabled-nav" data-section="business">
+  Business Orders
+</button>
+
+<button class="nav-item disabled-nav" data-section="support">
+  Support
+</button>
+
+<button class="nav-item disabled-nav" data-section="settings">
+  Settings
+</button>
+
+<button class="nav-item disabled-nav" data-section="logs">
+  Admin Logs
+</button>
+
+  </aside>  <main class="content"><!-- =====================================================
+     OVERVIEW
+====================================================== -->
+
+<section id="section-overview" class="panel-section">
+
+  <div class="page-heading">
+    <div>
+      <h1>Dashboard</h1>
+      <p class="muted">
+        PUREEARNX administration.
+      </p>
+    </div>
+  </div>
+
+  <div class="stat-grid">
+
+    <div class="stat-card">
+      <span>Users</span>
+      <strong id="statUsers">—</strong>
+    </div>
+
+    <div class="stat-card">
+      <span>Pending proofs</span>
+      <strong id="statPending">—</strong>
+    </div>
+
+    <div class="stat-card">
+      <span>Active users</span>
+      <strong id="statActive">—</strong>
+    </div>
+
+  </div>
+
+  <div class="notice">
+    PUREEARNX administration panel. Modules are being enabled
+    step by step so the working customer system remains safe.
+  </div>
+
+</section>
 
 
-<div class="layout">
+<!-- =====================================================
+     USERS
+====================================================== -->
 
-  <aside class="sidebar">
+<section id="section-users" class="panel-section hidden">
 
-    <button
-      class="nav-item active"
-      data-section="overview">
-      Overview
+  <div class="page-heading">
+
+    <div>
+      <h1>Users</h1>
+      <p class="muted">
+        Search and inspect registered PUREEARNX accounts.
+      </p>
+    </div>
+
+    <button id="refreshUsersBtn" class="secondary-btn">
+      Refresh
     </button>
 
-    <button
-      class="nav-item"
-      data-section="users">
-      Users
+  </div>
+
+
+  <div class="toolbar">
+
+    <input
+      id="userSearch"
+      placeholder="Search mobile or user ID"
+    >
+
+    <select id="userStatus">
+
+      <option value="all">
+        All statuses
+      </option>
+
+      <option value="active">
+        Active
+      </option>
+
+      <option value="inactive">
+        Inactive
+      </option>
+
+      <option value="banned">
+        Banned
+      </option>
+
+      <option value="suspended">
+        Suspended
+      </option>
+
+    </select>
+
+    <button id="searchUsersBtn" class="primary-btn">
+      Search
     </button>
 
-    <button
-      class="nav-item"
-      data-section="submissions">
-      Task Submissions
+  </div>
+
+
+  <div id="usersMessage" class="form-message"></div>
+
+
+  <div class="table-wrap">
+
+    <table>
+
+      <thead>
+
+        <tr>
+          <th>User</th>
+          <th>Status</th>
+          <th>Wallet</th>
+          <th>VIP</th>
+          <th>Referral</th>
+          <th>Joined</th>
+        </tr>
+
+      </thead>
+
+      <tbody id="usersTableBody"></tbody>
+
+    </table>
+
+  </div>
+
+</section>
+
+
+<!-- =====================================================
+     TASK SUBMISSIONS
+====================================================== -->
+
+<section id="section-submissions" class="panel-section hidden">
+
+  <div class="page-heading">
+
+    <div>
+      <h1>Task Submissions</h1>
+
+      <p class="muted">
+        Review customer task proofs.
+      </p>
+    </div>
+
+    <button id="refreshSubmissionsBtn" class="secondary-btn">
+      Refresh
     </button>
 
-    <button
-      class="nav-item"
-      data-section="tasks">
-      Tasks
-    </button>
-
-    <button
-      class="nav-item disabled-nav"
-      data-section="withdrawals">
-      Withdrawals
-    </button>
-
-    <button
-      class="nav-item disabled-nav"
-      data-section="vip">
-      VIP Plans
-    </button>
-
-    <button
-      class="nav-item disabled-nav"
-      data-section="referrals">
-      Referrals
-    </button>
-
-    <button
-      class="nav-item disabled-nav"
-      data-section="business">
-      Business Orders
-    </button>
-
-    <button
-      class="nav-item disabled-nav"
-      data-section="support">
-      Support
-    </button>
-
-    <button
-      class="nav-item disabled-nav"
-      data-section="settings">
-      Settings
-    </button>
-
-    <button
-      class="nav-item disabled-nav"
-      data-section="logs">
-      Admin Logs
-    </button>
-
-  </aside>
+  </div>
 
 
-  <main class="content">
+  <div id="submissionsMessage" class="form-message"></div>
+
+  <div id="submissionsList"></div>
+
+</section>
 
 
-    <!-- =====================================================
-         OVERVIEW
-    ====================================================== -->
+<!-- =====================================================
+     TASK MANAGEMENT
+====================================================== -->
 
-    <section
-      id="section-overview"
-      class="panel-section">
+<section id="section-tasks" class="panel-section hidden">
 
-      <div class="page-heading">
-        <div>
-          <h1>Dashboard</h1>
-          <p class="muted">
-            PUREEARNX administration.
-          </p>
-        </div>
-      </div>
+  <div class="page-heading">
 
+    <div>
+      <h1>Tasks</h1>
 
-      <div class="stat-grid">
+      <p class="muted">
+        Create and manage customer earning tasks.
+      </p>
+    </div>
 
-        <div class="stat-card">
-          <span>Users</span>
-          <strong id="statUsers">—</strong>
-        </div>
+    <div class="top-actions">
 
-        <div class="stat-card">
-          <span>Pending proofs</span>
-          <strong id="statPending">—</strong>
-        </div>
+      <button
+        id="refreshTasksBtn"
+        class="secondary-btn"
+      >
+        Refresh
+      </button>
 
-        <div class="stat-card">
-          <span>Active users</span>
-          <strong id="statActive">—</strong>
-        </div>
+      <button
+        id="addTaskBtn"
+        class="primary-btn"
+      >
+        + Add New Task
+      </button>
 
-      </div>
+    </div>
 
-
-      <div class="notice">
-        Task Management is now available from the Tasks section.
-        Other modules will be enabled one by one so the working
-        customer system remains safe.
-      </div>
-
-    </section>
+  </div>
 
 
+  <!-- Task editor -->
 
-    <!-- =====================================================
-         USERS
-    ====================================================== -->
+  <div
+    id="taskEditor"
+    class="notice hidden"
+  >
 
-    <section
-      id="section-users"
-      class="panel-section hidden">
+    <h2 id="taskEditorTitle">
+      Add New Task
+    </h2>
 
-      <div class="page-heading">
 
-        <div>
-          <h1>Users</h1>
+    <div id="taskFormMessage" class="form-message"></div>
 
-          <p class="muted">
-            Search and inspect registered PUREEARNX accounts.
-          </p>
-        </div>
 
-        <button
-          id="refreshUsersBtn"
-          class="secondary-btn">
-          Refresh
-        </button>
+    <form id="taskForm">
+
+      <input
+        type="hidden"
+        id="taskId"
+      >
+
+
+      <div class="toolbar">
+
+        <input
+          id="taskTitle"
+          placeholder="Task title"
+          required
+        >
+
+        <select id="taskType">
+
+          <option value="website">
+            Website
+          </option>
+
+          <option value="visit">
+            Visit
+          </option>
+
+          <option value="youtube">
+            YouTube
+          </option>
+
+          <option value="facebook">
+            Facebook
+          </option>
+
+          <option value="telegram">
+            Telegram
+          </option>
+
+          <option value="other">
+            Other
+          </option>
+
+        </select>
 
       </div>
 
@@ -372,571 +320,234 @@
       <div class="toolbar">
 
         <input
-          id="userSearch"
-          placeholder="Search mobile or user ID">
+          id="taskTargetUrl"
+          type="url"
+          placeholder="Target URL"
+        >
 
-        <select id="userStatus">
+        <input
+          id="taskReward"
+          type="number"
+          min="0"
+          step="0.01"
+          placeholder="Reward (BDT)"
+          required
+        >
 
-          <option value="all">
-            All statuses
+      </div>
+
+
+      <div class="toolbar">
+
+        <input
+          id="taskDailyLimit"
+          type="number"
+          min="0"
+          step="1"
+          value="1"
+          placeholder="Daily limit"
+          required
+        >
+
+        <select id="taskProofRequired">
+
+          <option value="1">
+            Proof required
           </option>
 
-          <option value="active">
-            Active
-          </option>
-
-          <option value="inactive">
-            Inactive
-          </option>
-
-          <option value="banned">
-            Banned
+          <option value="0">
+            Proof not required
           </option>
 
         </select>
 
+      </div>
+
+
+      <div class="toolbar">
+
+        <input
+          id="taskStartAt"
+          type="datetime-local"
+          title="Start time"
+        >
+
+        <input
+          id="taskEndAt"
+          type="datetime-local"
+          title="End time"
+        >
+
+      </div>
+
+
+      <textarea
+        id="taskDescription"
+        rows="5"
+        placeholder="Task description / instructions"
+      ></textarea>
+
+
+      <div class="toolbar">
+
+        <select id="taskActive">
+
+          <option value="1">
+            Active
+          </option>
+
+          <option value="0">
+            Disabled
+          </option>
+
+        </select>
+
+      </div>
+
+
+      <div class="review-actions">
 
         <button
-          id="searchUsersBtn"
-          class="primary-btn">
-          Search
+          type="submit"
+          id="saveTaskBtn"
+          class="primary-btn"
+        >
+          Save Task
+        </button>
+
+        <button
+          type="button"
+          id="cancelTaskBtn"
+          class="secondary-btn"
+        >
+          Cancel
         </button>
 
       </div>
 
+    </form>
 
-      <div
-        id="usersMessage"
-        class="form-message">
-      </div>
+  </div>
 
 
-      <div class="table-wrap">
+  <!-- Task list -->
 
-        <table>
+  <div id="tasksMessage" class="form-message"></div>
 
-          <thead>
 
-            <tr>
-              <th>User</th>
-              <th>Status</th>
-              <th>Wallet</th>
-              <th>VIP</th>
-              <th>Referral</th>
-              <th>Joined</th>
-            </tr>
+  <div class="table-wrap">
 
-          </thead>
+    <table>
 
-          <tbody id="usersTableBody"></tbody>
+      <thead>
 
-        </table>
+        <tr>
+          <th>Task</th>
+          <th>Type</th>
+          <th>Reward</th>
+          <th>Daily Limit</th>
+          <th>Proof</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
 
-      </div>
+      </thead>
 
-    </section>
+      <tbody id="tasksTableBody"></tbody>
 
+    </table>
 
+  </div>
 
-    <!-- =====================================================
-         TASK SUBMISSIONS
-    ====================================================== -->
+</section>
 
-    <section
-      id="section-submissions"
-      class="panel-section hidden">
 
-      <div class="page-heading">
+<!-- =====================================================
+     FUTURE MODULES
+====================================================== -->
 
-        <div>
+<section
+  id="section-withdrawals"
+  class="panel-section hidden"
+>
 
-          <h1>Task Submissions</h1>
+  <div class="notice">
+    Withdrawals management will be enabled in a later module.
+  </div>
 
-          <p class="muted">
-            Review submitted task proofs.
-          </p>
+</section>
 
-        </div>
 
-        <button
-          id="refreshSubmissionsBtn"
-          class="secondary-btn">
-          Refresh
-        </button>
+<section
+  id="section-vip"
+  class="panel-section hidden"
+>
 
-      </div>
+  <div class="notice">
+    VIP Plans management will be enabled in a later module.
+  </div>
 
+</section>
 
-      <div
-        id="submissionsMessage"
-        class="form-message">
-      </div>
 
+<section
+  id="section-referrals"
+  class="panel-section hidden"
+>
 
-      <div id="submissionsList"></div>
+  <div class="notice">
+    Referral management will be enabled in a later module.
+  </div>
 
-    </section>
+</section>
 
 
+<section
+  id="section-business"
+  class="panel-section hidden"
+>
 
-    <!-- =====================================================
-         TASK MANAGEMENT
-    ====================================================== -->
+  <div class="notice">
+    Business Orders management will be enabled in a later module.
+  </div>
 
-    <section
-      id="section-tasks"
-      class="panel-section hidden">
+</section>
 
 
-      <div class="page-heading">
+<section
+  id="section-support"
+  class="panel-section hidden"
+>
 
-        <div>
+  <div class="notice">
+    Support management will be enabled in a later module.
+  </div>
 
-          <h1>Task Management</h1>
+</section>
 
-          <p class="muted">
-            Create, edit, enable and disable customer tasks.
-          </p>
 
-        </div>
+<section
+  id="section-settings"
+  class="panel-section hidden"
+>
 
-      </div>
+  <div class="notice">
+    Settings will be enabled in a later module.
+  </div>
 
+</section>
 
-      <!-- TOOLBAR -->
 
-      <div class="task-toolbar">
+<section
+  id="section-logs"
+  class="panel-section hidden"
+>
 
-        <div class="task-toolbar-left">
+  <div class="notice">
+    Admin logs will be enabled in a later module.
+  </div>
 
-          <button
-            id="addTaskBtn"
-            class="primary-btn">
-            + Add New Task
-          </button>
+</section>
 
-          <button
-            id="refreshTasksBtn"
-            class="secondary-btn">
-            Refresh
-          </button>
-
-        </div>
-
-      </div>
-
-
-      <!-- MESSAGE -->
-
-      <div
-        id="tasksMessage"
-        class="task-message form-message">
-      </div>
-
-
-      <!-- ===================================================
-           TASK EDITOR
-      ==================================================== -->
-
-      <div
-        id="taskEditor"
-        class="task-editor hidden">
-
-        <h2 id="taskEditorTitle">
-          Add New Task
-        </h2>
-
-        <p class="muted">
-          Fill in the task information below.
-        </p>
-
-
-        <form id="taskForm">
-
-          <input
-            type="hidden"
-            id="taskId">
-
-
-          <div class="task-form-grid">
-
-
-            <!-- TITLE -->
-
-            <div class="task-form-group full">
-
-              <label for="taskTitle">
-                Task Title *
-              </label>
-
-              <input
-                id="taskTitle"
-                type="text"
-                maxlength="200"
-                placeholder="Example: Visit PUREEARNX Website"
-                required>
-
-            </div>
-
-
-            <!-- DESCRIPTION -->
-
-            <div class="task-form-group full">
-
-              <label for="taskDescription">
-                Description
-              </label>
-
-              <textarea
-                id="taskDescription"
-                maxlength="2000"
-                placeholder="Explain what the user needs to do."></textarea>
-
-            </div>
-
-
-            <!-- TASK TYPE -->
-
-            <div class="task-form-group">
-
-              <label for="taskType">
-                Task Type
-              </label>
-
-              <select id="taskType">
-
-                <option value="visit">
-                  Visit Website
-                </option>
-
-                <option value="website">
-                  Website
-                </option>
-
-                <option value="social">
-                  Social Media
-                </option>
-
-                <option value="youtube">
-                  YouTube
-                </option>
-
-                <option value="telegram">
-                  Telegram
-                </option>
-
-                <option value="facebook">
-                  Facebook
-                </option>
-
-                <option value="other">
-                  Other
-                </option>
-
-              </select>
-
-            </div>
-
-
-            <!-- TARGET URL -->
-
-            <div class="task-form-group">
-
-              <label for="taskTargetUrl">
-                Target URL
-              </label>
-
-              <input
-                id="taskTargetUrl"
-                type="url"
-                placeholder="https://example.com">
-
-            </div>
-
-
-            <!-- REWARD -->
-
-            <div class="task-form-group">
-
-              <label for="taskReward">
-                Reward (BDT) *
-              </label>
-
-              <input
-                id="taskReward"
-                type="number"
-                min="0"
-                step="0.01"
-                value="5"
-                required>
-
-            </div>
-
-
-            <!-- DAILY LIMIT -->
-
-            <div class="task-form-group">
-
-              <label for="taskDailyLimit">
-                Daily Limit
-              </label>
-
-              <input
-                id="taskDailyLimit"
-                type="number"
-                min="0"
-                step="1"
-                value="1">
-
-            </div>
-
-
-            <!-- START -->
-
-            <div class="task-form-group">
-
-              <label for="taskStartAt">
-                Start At
-              </label>
-
-              <input
-                id="taskStartAt"
-                type="datetime-local">
-
-            </div>
-
-
-            <!-- END -->
-
-            <div class="task-form-group">
-
-              <label for="taskEndAt">
-                End At
-              </label>
-
-              <input
-                id="taskEndAt"
-                type="datetime-local">
-
-            </div>
-
-
-            <!-- PROOF -->
-
-            <div class="task-form-group">
-
-              <label>
-                Proof Required
-              </label>
-
-              <div class="task-checkbox">
-
-                <input
-                  id="taskProofRequired"
-                  type="checkbox"
-                  checked>
-
-                <span>
-                  User must submit proof
-                </span>
-
-              </div>
-
-            </div>
-
-
-            <!-- ACTIVE -->
-
-            <div class="task-form-group">
-
-              <label>
-                Task Status
-              </label>
-
-              <div class="task-checkbox">
-
-                <input
-                  id="taskActive"
-                  type="checkbox"
-                  checked>
-
-                <span>
-                  Task is active
-                </span>
-
-              </div>
-
-            </div>
-
-
-          </div>
-
-
-          <div class="task-form-actions">
-
-            <button
-              type="submit"
-              id="saveTaskBtn"
-              class="primary-btn">
-              Save Task
-            </button>
-
-            <button
-              type="button"
-              id="cancelTaskBtn"
-              class="secondary-btn">
-              Cancel
-            </button>
-
-          </div>
-
-        </form>
-
-      </div>
-
-
-
-      <!-- ===================================================
-           TASK LIST
-      ==================================================== -->
-
-      <div class="tasks-table-wrap">
-
-        <table class="tasks-table">
-
-          <thead>
-
-            <tr>
-
-              <th>Task</th>
-
-              <th>Type</th>
-
-              <th>Reward</th>
-
-              <th>Daily Limit</th>
-
-              <th>Proof</th>
-
-              <th>Status</th>
-
-              <th>Schedule</th>
-
-              <th>Actions</th>
-
-            </tr>
-
-          </thead>
-
-
-          <tbody id="tasksTableBody">
-
-            <tr>
-
-              <td colspan="8">
-                Loading tasks...
-              </td>
-
-            </tr>
-
-          </tbody>
-
-        </table>
-
-      </div>
-
-
-    </section>
-
-
-
-    <!-- =====================================================
-         FUTURE MODULES
-    ====================================================== -->
-
-    <section
-      id="section-withdrawals"
-      class="panel-section hidden">
-
-      <div class="notice">
-        Withdrawals management will be enabled in a later module.
-      </div>
-
-    </section>
-
-
-    <section
-      id="section-vip"
-      class="panel-section hidden">
-
-      <div class="notice">
-        VIP Plan management will be enabled in a later module.
-      </div>
-
-    </section>
-
-
-    <section
-      id="section-referrals"
-      class="panel-section hidden">
-
-      <div class="notice">
-        Referral management will be enabled in a later module.
-      </div>
-
-    </section>
-
-
-    <section
-      id="section-business"
-      class="panel-section hidden">
-
-      <div class="notice">
-        Business Orders management will be enabled in a later module.
-      </div>
-
-    </section>
-
-
-    <section
-      id="section-support"
-      class="panel-section hidden">
-
-      <div class="notice">
-        Support management will be enabled in a later module.
-      </div>
-
-    </section>
-
-
-    <section
-      id="section-settings"
-      class="panel-section hidden">
-
-      <div class="notice">
-        Settings management will be enabled in a later module.
-      </div>
-
-    </section>
-
-
-    <section
-      id="section-logs"
-      class="panel-section hidden">
-
-      <div class="notice">
-        Admin Logs will be enabled in a later module.
-      </div>
-
-    </section>
-
-
-  </main>
-
-</div>
-
-
-<script src="/admin/admin.js"></script>
-
-</body>
+  </main></div><script src="/admin/admin.js"></script></body>
 </html>
