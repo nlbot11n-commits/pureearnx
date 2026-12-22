@@ -4622,7 +4622,10 @@ content="width=device-width,initial-scale=1">
 
       if (
         path === "/admin-dashboard.html" ||
-        path.startsWith("/admin/")
+        (
+          path.startsWith("/admin/") &&
+          !path.startsWith("/api/admin/")
+        )
       ) {
 
         const admin =
